@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+:root {
+  --rc-black: #111111;
+  --rc-deep-black: #080808;
+  --rc-red: #e52b20;
+  --rc-orange: #ff8500;
+  --rc-warm-white: #f5f2ec;
+  --rc-pure-white: #ffffff;
+  --rc-muted-grey: #929292;
+  --rc-border-light: rgba(17, 17, 17, 0.12);
+  --rc-border-dark: rgba(245, 242, 236, 0.14);
+}
+
+@theme inline {
+  --color-racing-black: #111111;
+  --color-deep-black: #080808;
+  --color-racing-red: #e52b20;
+  --color-electric-orange: #ff8500;
+  --color-warm-white: #f5f2ec;
+  --color-pure-white: #ffffff;
+  --color-muted-grey: #929292;
+
+  --font-display: var(--font-bebas-neue), "Impact", sans-serif;
+  --font-heading: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--rc-warm-white);
+  color: var(--rc-black);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: var(--rc-red);
+  color: var(--rc-pure-white);
+}
+
+.hero-word {
+  display: inline-block;
+  animation: hero-word-in 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.hero-word-second {
+  animation-delay: 180ms;
+}
+
+.home-marquee {
+  animation: home-marquee-scroll 32s linear infinite;
+}
+
+.home-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes hero-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+    letter-spacing: 0.12em;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.02em;
+  }
+}
+
+@keyframes home-marquee-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Custom thin horizontal scrollbar for collections */
+.rc-scroll-strip::-webkit-scrollbar {
+  height: 4px;
+}
+
+.rc-scroll-strip::-webkit-scrollbar-track {
+  background: rgba(17, 17, 17, 0.08);
+}
+
+.rc-scroll-strip::-webkit-scrollbar-thumb {
+  background: #111111;
+}
+
+.rc-scroll-strip-dark::-webkit-scrollbar {
+  height: 4px;
+}
+
+.rc-scroll-strip-dark::-webkit-scrollbar-track {
+  background: rgba(245, 242, 236, 0.1);
+}
+
+.rc-scroll-strip-dark::-webkit-scrollbar-thumb {
+  background: #e52b20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .home-marquee {
+    animation: none;
+    width: 100%;
+  }
+
+  .home-marquee > div[aria-hidden="true"] {
+    display: none;
+  }
+}

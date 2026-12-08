@@ -1,0 +1,467 @@
+"use client";
+
+import React, { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import {
+  ArrowLeft,
+  Check,
+  MessageCircle,
+  Minus,
+  Plus,
+  ShoppingBag,
+  ZoomIn,
+  Play,
+} from "lucide-react";
+import type { Product } from "@/types/catalog";
+import { formatINR } from "@/lib/format";
+import { getProductTagLabel } from "@/lib/catalog-shared";
+import { AnimatedPrice } from "@/components/AnimatedPrice";
+import { useCart } from "@/context/CartContext";
+import {
+  buildWhatsAppUrl,
+  formatSingleProductWhatsAppMessage,
+} from "@/config/whatsapp";
+import { ProductCard } from "@/components/ProductCard";
+import { QuickViewModal } from "@/components/QuickViewModal";
+import { useCatalogProducts } from "@/context/CatalogContext";
+
+interface ProductDetailClientProps {
+  product: Product;
+  relatedProducts: Product[];
+}
+
+export function ProductDetailClient({
+  product: initialProduct,
+  relatedProducts: initialRelatedProducts,
+}: ProductDetailClientProps) {
+  const searchParams = useSearchParams();
+  const initialVideo = searchParams.get("view") === "video";
+  const catalogProducts = useCatalogProducts();
+  const product = catalogProducts.find((item) => item.slug === initialProduct.slug) ?? initialProduct;
+  const matchingRelated = catalogProducts.filter((item) => item.category === product.category && item.slug !== product.slug).slice(0, 4);
+  const relatedProducts = matchingRelated.length ? matchingRelated : initialRelatedProducts;
+  const { addItem } = useCart();
+  const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [videoOverride, setVideoOverride] = useState<boolean | null>(null);
+  const [quantity, setQuantity] = useState(1);
+
+  const showVideo = Boolean(product.video) && (videoOverride ?? initialVideo);
+  const tagLabel = getProductTagLabel(product);
+  const [isZoomed, setIsZoomed] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
+  const [addedFeedback, setAddedFeedback] = useState(false);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
+    null
+  );
+
+  const isUnavailable = product.availability === "sample-unavailable";
+  const activeImage =
+    product.images[selectedImageIdx] ??
+    product.images[0] ??
+    "/images/products/titan-monster-truck.jpg";
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isZoomed) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setZoomOrigin({
+      x: Math.min(100, Math.max(0, x)),
+      y: Math.min(100, Math.max(0, y)),
+    });
+  };
+
+  const handleAddToCart = () => {
+    if (isUnavailable) return;
+    const ok = addItem(product, quantity);
+    if (ok) {
+      setAddedFeedback(true);
+      setTimeout(() => setAddedFeedback(false), 1800);
+    }
+  };
+
+  const whatsappUrl = buildWhatsAppUrl(
+    formatSingleProductWhatsAppMessage(product, quantity)
+  );
+
+  const specRows: Array<{ label: string; value: string }> = [
+    { label: "RC Vehicle Type", value: product.specs.vehicleType },
+    { label: "Scale", value: product.specs.scale },
+    { label: "Drive System", value: product.specs.driveSystem },
+    { label: "Battery Details", value: product.specs.batteryDetails },
+    { label: "Control Range", value: product.specs.controlRange },
+    { label: "Top Speed", value: product.specs.topSpeed },
+    { label: "Recommended Age", value: product.specs.recommendedAge },
+    { label: "Charging Time", value: product.specs.chargingTime },
+  ];
+
+  return (
+    <div className="pt-20 bg-[#F5F2EC] text-[#111111] min-h-screen">
+      {/* Breadcrumb */}
+      <div className="bg-white border-b border-[#111111]/10">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-[family-name:var(--font-ibm-plex-mono)] uppercase tracking-[0.12em]">
+          <div className="flex items-center gap-2 text-[#555555]">
+            <Link href="/" className="hover:text-[#E52B20]">
+              Home
+            </Link>
+            <span>/</span>
+            <Link
+              href={`/collections/${product.category}`}
+              className="hover:text-[#E52B20]"
+            >
+              {product.categoryLabel}
+            </Link>
+            <span>/</span>
+            <span className="text-[#111111] font-semibold truncate max-w-[180px] sm:max-w-none">
+              {product.name}
+            </span>
+          </div>
+          <Link
+            href="/shop"
+            className="inline-flex items-center gap-1.5 text-[#111111] hover:text-[#E52B20]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Shop</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Main PDP Split */}
+      <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-8 sm:py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          {/* Left: Gallery & Zoom */}
+          <div className="lg:col-span-7 flex flex-col gap-4">
+            {showVideo && product.video ? (
+              <div className="relative aspect-[4/3] bg-black border border-[#111111]/15 overflow-hidden">
+                <video
+                  className="w-full h-full object-contain"
+                  src={product.video}
+                  controls
+                  autoPlay
+                  playsInline
+                  preload="metadata"
+                >
+                  Your browser does not support video playback.
+                </video>
+                <button
+                  type="button"
+                  onClick={() => setVideoOverride(false)}
+                  className="absolute top-3.5 right-3.5 bg-[#111111]/90 hover:bg-[#E52B20] text-white px-3 py-1.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] cursor-pointer"
+                >
+                  Back to Photos
+                </button>
+              </div>
+            ) : <div
+              onMouseEnter={() => setIsZoomed(true)}
+              onMouseLeave={() => setIsZoomed(false)}
+              onMouseMove={handleMouseMove}
+              onClick={() => setIsZoomed((z) => !z)}
+              className="relative aspect-[4/3] bg-[#ECE8DF] border border-[#111111]/15 overflow-hidden cursor-zoom-in"
+            >
+              <Image
+                src={activeImage}
+                alt={`${product.name} — view ${selectedImageIdx + 1}`}
+                fill
+                priority
+                className="object-cover transition-transform duration-200 ease-out"
+                style={{
+                  transform: isZoomed ? "scale(1.65)" : "scale(1)",
+                  transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                }}
+                sizes="(max-width: 1024px) 100vw, 58vw"
+              />
+              {tagLabel && (
+                <div className="absolute top-3.5 left-3.5 bg-[#E52B20] text-white px-3 py-1 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em]">
+                  {tagLabel}
+                </div>
+              )}
+              {product.video && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setVideoOverride(true);
+                  }}
+                  className="absolute bottom-3.5 left-3.5 bg-[#111111]/90 hover:bg-[#E52B20] text-white px-3.5 py-2 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Watch Product Video</span>
+                </button>
+              )}
+              <div className="absolute bottom-3.5 right-3.5 bg-white/90 text-[#111111] px-3 py-1.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.12em] inline-flex items-center gap-1.5 pointer-events-none">
+                <ZoomIn className="w-3.5 h-3.5" />
+                <span>{isZoomed ? "Zoom Active" : "Hover or Tap to Zoom"}</span>
+              </div>
+            </div>}
+
+            {/* Thumbnail Strip */}
+            <div className="grid grid-cols-4 sm:grid-cols-5 gap-3">
+              {product.images.map((img, idx) => (
+                <button
+                  key={`${img}-${idx}`}
+                  type="button"
+                  onClick={() => { setSelectedImageIdx(idx); setVideoOverride(false); }}
+                  aria-label={`Select product image ${idx + 1}`}
+                  className={`relative aspect-[4/3] bg-[#ECE8DF] overflow-hidden border-2 transition-colors cursor-pointer ${
+                    selectedImageIdx === idx
+                      ? "border-[#E52B20]"
+                      : "border-[#111111]/15 hover:border-[#111111]"
+                  }`}
+                >
+                  <Image
+                    src={img}
+                    alt={`${product.name} thumbnail ${idx + 1}`}
+                    fill
+                    className="object-cover"
+                    sizes="160px"
+                  />
+                </button>
+              ))}
+              {product.video && (
+                <button type="button" onClick={() => setVideoOverride(true)} aria-label={`Play ${product.name} video`} className={`relative aspect-[4/3] bg-[#111111] overflow-hidden border-2 flex items-center justify-center text-white ${showVideo ? "border-[#E52B20]" : "border-[#111111]/15 hover:border-[#111111]"}`}>
+                  <Play className="w-7 h-7" />
+                  <span className="absolute bottom-1.5 text-[9px] uppercase tracking-wider">Video</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Summary & Actions */}
+          <div className="lg:col-span-5 bg-white border border-[#111111]/12 p-5 sm:p-7 lg:sticky lg:top-24">
+            <div className="flex items-center justify-between gap-3">
+              <Link
+                href={`/collections/${product.category}`}
+                className="font-[family-name:var(--font-ibm-plex-mono)] text-[11px] uppercase tracking-[0.18em] text-[#E52B20] hover:underline"
+              >
+                {product.categoryLabel}
+              </Link>
+              <div className="flex items-center gap-2">
+                {tagLabel && (
+                  <span className="px-2.5 py-1 bg-[#E52B20] text-white font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em]">
+                    {tagLabel}
+                  </span>
+                )}
+                <span
+                  className={`px-2.5 py-1 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] ${
+                    isUnavailable
+                      ? "bg-[#111111] text-[#FF8500]"
+                      : "bg-[#F5F2EC] text-[#111111] border border-[#111111]/15"
+                  }`}
+                >
+                  {product.availabilityLabel}
+                </span>
+              </div>
+            </div>
+
+            <h1 className="mt-3 font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-4xl font-bold tracking-tight uppercase">
+              {product.name}
+            </h1>
+            <p className="mt-1.5 text-sm text-[#555555]">{product.subtitle}</p>
+
+            {/* Price */}
+            <div className="mt-4 pb-4 border-b border-[#111111]/12 flex items-baseline gap-3">
+              <span className="font-[family-name:var(--font-space-grotesk)] text-3xl font-bold">
+                <AnimatedPrice amount={product.price} />
+              </span>
+              {product.originalPrice && (
+                <span className="font-[family-name:var(--font-ibm-plex-mono)] text-base text-[#929292] line-through">
+                  {formatINR(product.originalPrice)}
+                </span>
+              )}
+            </div>
+
+            {/* Description */}
+            <p className="mt-4 text-sm sm:text-base text-[#333333] leading-relaxed">
+              {product.description}
+            </p>
+
+            {/* Highlights */}
+            <ul className="mt-4 flex flex-col gap-1.5">
+              {product.highlights.map((h, idx) => (
+                <li
+                  key={idx}
+                  className="flex items-start gap-2.5 text-xs sm:text-sm text-[#444444]"
+                >
+                  <span className="w-1.5 h-1.5 bg-[#E52B20] mt-1.5 shrink-0" />
+                  <span>{h}</span>
+                </li>
+              ))}
+            </ul>
+
+            {/* Quantity + Add to Cart + WhatsApp Enquiry */}
+            <div className="mt-5 pt-5 border-t border-[#111111]/12 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="font-[family-name:var(--font-ibm-plex-mono)] text-xs uppercase tracking-[0.14em] text-[#555555]">
+                  Quantity
+                </span>
+                <div className="inline-flex items-center border border-[#111111]/25 bg-[#F5F2EC]">
+                  <button
+                    type="button"
+                    disabled={isUnavailable || quantity <= 1}
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    aria-label="Decrease quantity"
+                    className="w-10 h-10 flex items-center justify-center hover:bg-[#111111]/10 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span className="w-12 text-center font-[family-name:var(--font-ibm-plex-mono)] text-sm font-semibold">
+                    {quantity}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isUnavailable || quantity >= 20}
+                    onClick={() => setQuantity((q) => Math.min(20, q + 1))}
+                    aria-label="Increase quantity"
+                    className="w-10 h-10 flex items-center justify-center hover:bg-[#111111]/10 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={isUnavailable}
+                onClick={handleAddToCart}
+                className={`w-full py-4 px-6 font-[family-name:var(--font-space-grotesk)] text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-colors ${
+                  isUnavailable
+                    ? "bg-[#EFECE4] text-[#929292] cursor-not-allowed"
+                    : addedFeedback
+                    ? "bg-[#111111] text-[#FF8500] cursor-pointer"
+                    : "bg-[#111111] hover:bg-[#E52B20] text-white cursor-pointer"
+                }`}
+              >
+                {addedFeedback ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Added to Bag</span>
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>
+                      {isUnavailable
+                        ? "Currently Unavailable"
+                        : "Add to Bag"}
+                    </span>
+                  </>
+                )}
+              </button>
+
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-4 px-6 border-2 border-[#E52B20] text-[#E52B20] hover:bg-[#E52B20] hover:text-white font-[family-name:var(--font-space-grotesk)] text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>WhatsApp Enquiry</span>
+              </a>
+
+              <p className="font-[family-name:var(--font-ibm-plex-mono)] text-[10px] text-[#929292] leading-relaxed">
+                Enquire via WhatsApp with your selected model and quantity to confirm
+                actual availability.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Lower Details: Description, Specifications & What's Included */}
+        <div className="mt-16 grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-8 bg-white border border-[#111111]/12 p-6 sm:p-10">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-[#111111]/12">
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-bold uppercase tracking-tight">
+                Technical Specifications
+              </h2>
+              <span className="font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] text-[#929292]">
+                Model Specifications
+              </span>
+            </div>
+
+            <dl className="mt-4 divide-y divide-[#111111]/10">
+              {specRows.map((row) => (
+                <div
+                  key={row.label}
+                  className="py-4 grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-4 items-baseline"
+                >
+                  <dt className="sm:col-span-4 font-[family-name:var(--font-ibm-plex-mono)] text-xs uppercase tracking-[0.12em] text-[#757575]">
+                    {row.label}
+                  </dt>
+                  <dd className="sm:col-span-8 text-sm font-medium text-[#111111]">
+                    {row.value || "Not specified"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="lg:col-span-4 bg-[#111111] text-white p-6 sm:p-8 flex flex-col justify-between">
+            <div>
+              <span className="font-[family-name:var(--font-ibm-plex-mono)] text-[11px] uppercase tracking-[0.18em] text-[#FF8500] block mb-2">
+                Box Contents
+              </span>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-bold uppercase tracking-tight">
+                What&apos;s Included
+              </h2>
+              <ul className="mt-6 flex flex-col gap-3.5">
+                {product.specs.includedAccessories.map((acc, idx) => (
+                  <li
+                    key={idx}
+                    className="flex items-start gap-3 text-sm text-[#F5F2EC]/90 border-b border-white/10 pb-3"
+                  >
+                    <span className="font-[family-name:var(--font-ibm-plex-mono)] text-xs text-[#E52B20] mt-0.5">
+                      0{idx + 1}
+                    </span>
+                    <span>{acc}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <p className="mt-8 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] text-[#929292] leading-relaxed">
+              Final box contents, battery packs, and chargers are confirmed per
+              model before dispatch.
+            </p>
+          </div>
+        </div>
+
+        {/* Related Products */}
+        <div className="mt-20 pt-14 border-t border-[#111111]/12">
+          <div className="flex items-end justify-between gap-4 mb-8">
+            <div>
+              <span className="font-[family-name:var(--font-ibm-plex-mono)] text-[11px] uppercase tracking-[0.18em] text-[#E52B20] block mb-2">
+                Continue Exploring
+              </span>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl sm:text-3xl font-bold uppercase tracking-tight">
+                Related RC Models
+              </h2>
+            </div>
+            <Link
+              href="/shop"
+              className="font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.14em] hover:text-[#E52B20]"
+            >
+              View All →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {relatedProducts.map((rel) => (
+              <ProductCard
+                key={rel.id}
+                product={rel}
+                onQuickView={setQuickViewProduct}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <QuickViewModal
+        product={quickViewProduct}
+        onClose={() => setQuickViewProduct(null)}
+      />
+    </div>
+  );
+}

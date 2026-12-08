@@ -1,0 +1,1272 @@
+"use client";
+/* eslint-disable @next/next/no-img-element */
+
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  ArrowLeft,
+  Check,
+  Film,
+  ImagePlus,
+  LoaderCircle,
+  LogOut,
+  Plus,
+  Save,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
+
+type Category = { slug: string; name: string };
+type ProductTag = "none" | "featured" | "bestseller" | "new_arrival";
+
+type SpecsFields = {
+  vehicleType: string;
+  scale: string;
+  driveSystem: string;
+  batteryDetails: string;
+  controlRange: string;
+  topSpeed: string;
+  recommendedAge: string;
+  chargingTime: string;
+  includedAccessoriesText: string;
+  extraSpecs: Record<string, unknown>;
+};
+
+type ProductRow = {
+  id: string;
+  slug: string;
+  name: string;
+  subtitle: string;
+  category_slug: string;
+  vehicle_type_label: string;
+  price: number;
+  original_price: number | null;
+  availability: "sample-available" | "sample-unavailable";
+  availability_label: string;
+  is_featured: boolean;
+  is_bestseller: boolean;
+  is_new_arrival: boolean;
+  is_sample_listing: boolean;
+  is_published: boolean;
+  images: string[];
+  image_public_ids: string[];
+  video_url: string | null;
+  video_public_id: string | null;
+  description: string;
+  highlights: string[];
+  specs: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+type ProductForm = Omit<ProductRow, "id" | "created_at" | "updated_at"> & {
+  id?: string;
+  highlights_text: string;
+  specs_fields: SpecsFields;
+};
+
+const supabase = createClient();
+
+const KNOWN_SPEC_KEYS = new Set([
+  "vehicleType",
+  "scale",
+  "driveSystem",
+  "batteryDetails",
+  "controlRange",
+  "topSpeed",
+  "recommendedAge",
+  "chargingTime",
+  "includedAccessories",
+]);
+
+function toSpecsFields(rawSpecs: Record<string, unknown> | null | undefined): SpecsFields {
+  const s = rawSpecs && typeof rawSpecs === "object" && !Array.isArray(rawSpecs) ? rawSpecs : {};
+  const extraSpecs: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) {
+    if (!KNOWN_SPEC_KEYS.has(k)) extraSpecs[k] = v;
+  }
+  const accessories = Array.isArray(s.includedAccessories)
+    ? s.includedAccessories.map((item) => String(item ?? "").trim()).filter(Boolean)
+    : [];
+
+  return {
+    vehicleType: typeof s.vehicleType === "string" ? s.vehicleType : "",
+    scale: typeof s.scale === "string" ? s.scale : "",
+    driveSystem: typeof s.driveSystem === "string" ? s.driveSystem : "",
+    batteryDetails: typeof s.batteryDetails === "string" ? s.batteryDetails : "",
+    controlRange: typeof s.controlRange === "string" ? s.controlRange : "",
+    topSpeed: typeof s.topSpeed === "string" ? s.topSpeed : "",
+    recommendedAge: typeof s.recommendedAge === "string" ? s.recommendedAge : "",
+    chargingTime: typeof s.chargingTime === "string" ? s.chargingTime : "",
+    includedAccessoriesText: accessories.join("\n"),
+    extraSpecs,
+  };
+}
+
+function fromSpecsFields(fields: SpecsFields): Record<string, unknown> {
+  return {
+    ...fields.extraSpecs,
+    vehicleType: fields.vehicleType.trim(),
+    scale: fields.scale.trim(),
+    driveSystem: fields.driveSystem.trim(),
+    batteryDetails: fields.batteryDetails.trim(),
+    controlRange: fields.controlRange.trim(),
+    topSpeed: fields.topSpeed.trim(),
+    recommendedAge: fields.recommendedAge.trim(),
+    chargingTime: fields.chargingTime.trim(),
+    includedAccessories: fields.includedAccessoriesText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean),
+  };
+}
+
+function getActiveTag(row: Pick<ProductForm, "is_featured" | "is_bestseller" | "is_new_arrival">): ProductTag {
+  if (row.is_featured) return "featured";
+  if (row.is_bestseller) return "bestseller";
+  if (row.is_new_arrival) return "new_arrival";
+  return "none";
+}
+
+function newProduct(categorySlug: string): ProductForm {
+  return {
+    slug: "",
+    name: "",
+    subtitle: "",
+    category_slug: categorySlug,
+    vehicle_type_label: "",
+    price: 0,
+    original_price: null,
+    availability: "sample-available",
+    availability_label: "Available — enquire",
+    is_featured: false,
+    is_bestseller: false,
+    is_new_arrival: false,
+    is_sample_listing: false,
+    is_published: true,
+    images: [],
+    image_public_ids: [],
+    video_url: null,
+    video_public_id: null,
+    description: "",
+    highlights: [],
+    specs: {},
+    highlights_text: "",
+    specs_fields: toSpecsFields(null),
+  };
+}
+
+function editProduct(product: ProductRow): ProductForm {
+  const safeImages = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
+  const safePublicIds = Array.isArray(product.image_public_ids) ? product.image_public_ids : [];
+  const activeTag = getActiveTag(product);
+
+  return {
+    ...product,
+    images: safeImages,
+    image_public_ids: safeImages.map((_, idx) => safePublicIds[idx] ?? ""),
+    highlights: Array.isArray(product.highlights) ? product.highlights : [],
+    // Enforce single active tag on edit load too
+    is_featured: activeTag === "featured",
+    is_bestseller: activeTag === "bestseller",
+    is_new_arrival: activeTag === "new_arrival",
+    highlights_text: (Array.isArray(product.highlights) ? product.highlights : []).join("\n"),
+    specs_fields: toSpecsFields(product.specs),
+  };
+}
+
+function normalizeCloudinaryVideoUrl(secureUrl: string, format?: string): string {
+  const lowerFormat = (format ?? "").toLowerCase();
+  if (lowerFormat === "mp4" || lowerFormat === "webm") {
+    return secureUrl;
+  }
+  if (secureUrl.includes("/video/upload/")) {
+    return secureUrl
+      .replace("/video/upload/", "/video/upload/f_mp4,q_auto/")
+      .replace(/\.[^/.?#]+(\?.*)?$/, ".mp4$1");
+  }
+  return secureUrl;
+}
+
+function uploadWithProgress(
+  url: string,
+  formData: FormData,
+  onProgress?: (percent: number) => void
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    if (onProgress) {
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          onProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+    }
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText || "{}") as Record<string, unknown>;
+        resolve({ status: xhr.status, json: parsed });
+      } catch {
+        reject(new Error("Invalid response from Cloudinary."));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Network error during upload. Please check your connection and try again."));
+    xhr.ontimeout = () => reject(new Error("Upload timed out. Try a smaller or compressed video file."));
+    xhr.send(formData);
+  });
+}
+
+export function AdminConsole() {
+  const [loading, setLoading] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<ProductRow[]>([]);
+  const [form, setForm] = useState<ProductForm | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [busyMedia, setBusyMedia] = useState<"image" | "cover" | "video" | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const publishedCount = useMemo(
+    () => products.filter((product) => product.is_published).length,
+    [products]
+  );
+
+  const scrollToForm = () => {
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const loadCatalog = async (userId: string) => {
+    setLoading(true);
+    setError("");
+    const { data: membership, error: membershipError } = await supabase
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (membershipError) {
+      setError("Admin database is not ready. Run the SQL migration and add your account to admin_users.");
+      setLoading(false);
+      return;
+    }
+    if (!membership) {
+      await supabase.auth.signOut();
+      setError("This account is not on the admin allowlist. Add its Supabase user ID to admin_users.");
+      setLoading(false);
+      return;
+    }
+
+    const [categoryResult, productResult] = await Promise.all([
+      supabase.from("categories").select("slug, name").order("name"),
+      supabase.from("products").select("*").order("updated_at", { ascending: false }),
+    ]);
+    if (categoryResult.error || productResult.error) {
+      setError(categoryResult.error?.message || productResult.error?.message || "Could not load the catalogue.");
+    } else {
+      setCategories(categoryResult.data ?? []);
+      setProducts((productResult.data ?? []) as ProductRow[]);
+    }
+    setAuthorized(true);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    let active = true;
+    const initialize = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!active) return;
+      if (user) {
+        setEmail(user.email ?? "");
+        await loadCatalog(user.id);
+      } else {
+        setLoading(false);
+      }
+    };
+    void initialize();
+    return () => { active = false; };
+  }, []);
+
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
+    if (authError || !data.user) {
+      setError(authError?.message || "Could not sign in.");
+    } else {
+      setPassword("");
+      await loadCatalog(data.user.id);
+    }
+    setBusy(false);
+  };
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    setAuthorized(false);
+    setProducts([]);
+    setForm(null);
+    setMessage("");
+  };
+
+  const updateForm = <K extends keyof ProductForm>(key: K, value: ProductForm[K]) => {
+    setForm((current) => (current ? { ...current, [key]: value } : current));
+  };
+
+  const updateSpecField = <K extends keyof SpecsFields>(key: K, value: SpecsFields[K]) => {
+    setForm((current) =>
+      current
+        ? {
+            ...current,
+            specs_fields: {
+              ...current.specs_fields,
+              [key]: value,
+            },
+          }
+        : current
+    );
+  };
+
+  const selectSingleTag = (tag: ProductTag) => {
+    setForm((current) => {
+      if (!current) return current;
+      const currentTag = getActiveTag(current);
+      const nextTag = currentTag === tag && tag !== "none" ? "none" : tag;
+      return {
+        ...current,
+        is_featured: nextTag === "featured",
+        is_bestseller: nextTag === "bestseller",
+        is_new_arrival: nextTag === "new_arrival",
+      };
+    });
+  };
+
+  const uploadMedia = async (file: File, target: "image" | "cover" | "video") => {
+    const resourceType = target === "video" ? "video" : "image";
+    const limit = resourceType === "video" ? 100 * 1024 * 1024 : 15 * 1024 * 1024;
+
+    if (resourceType === "video") {
+      const isVideoMime = file.type.startsWith("video/");
+      const isVideoExt = /\.(mp4|webm|mov|m4v|mkv|avi|3gp|ogv)$/i.test(file.name);
+      if (!isVideoMime && !isVideoExt) {
+        setError("Choose a valid video file (MP4, WebM, MOV, M4V, MKV, or AVI).");
+        return;
+      }
+      if (file.size > limit) {
+        setError("Video files must be 100 MB or smaller (Cloudinary Free plan limit).");
+        return;
+      }
+    } else {
+      const isImageMime = ["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type);
+      const isImageExt = /\.(jpe?g|png|webp|avif)$/i.test(file.name);
+      if (!isImageMime && !isImageExt) {
+        setError("Choose a JPG, PNG, WebP, or AVIF image.");
+        return;
+      }
+      if (file.size > limit) {
+        setError("Images must be smaller than 15 MB.");
+        return;
+      }
+    }
+
+    setError("");
+    setMessage("");
+    setBusyMedia(target);
+    setUploadProgress(0);
+
+    try {
+      const signResponse = await fetch("/api/admin/cloudinary-signature", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resourceType }),
+      });
+      const signed = await signResponse.json();
+      if (!signResponse.ok) throw new Error(signed.error || "Could not authorize the upload.");
+
+      const body = new FormData();
+      body.append("file", file);
+      body.append("api_key", signed.apiKey);
+      body.append("timestamp", String(signed.timestamp));
+      body.append("folder", signed.folder);
+      body.append("signature", signed.signature);
+
+      const { status, json: asset } = await uploadWithProgress(
+        `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/${resourceType}/upload`,
+        body,
+        (percent) => setUploadProgress(percent)
+      );
+
+      if (status < 200 || status >= 300) {
+        const errMsg =
+          (asset.error as { message?: string } | undefined)?.message ||
+          "Cloudinary upload failed.";
+        throw new Error(errMsg);
+      }
+
+      const secureUrl = String(asset.secure_url ?? "");
+      const publicId = String(asset.public_id ?? "");
+      const format = typeof asset.format === "string" ? asset.format : undefined;
+
+      if (resourceType === "video") {
+        const playableUrl = normalizeCloudinaryVideoUrl(secureUrl, format);
+        setForm((current) =>
+          current
+            ? {
+                ...current,
+                video_url: playableUrl,
+                video_public_id: publicId,
+              }
+            : current
+        );
+        setMessage("Video uploaded to Cloudinary. Click Save Product to apply changes.");
+      } else if (target === "cover") {
+        setForm((current) => {
+          if (!current) return current;
+          const restImages = current.images.slice(1);
+          const restIds = current.image_public_ids.slice(1);
+          return {
+            ...current,
+            images: [secureUrl, ...restImages],
+            image_public_ids: [publicId, ...restIds],
+          };
+        });
+        setMessage("Main cover image updated. Click Save Product to apply changes.");
+      } else {
+        setForm((current) =>
+          current
+            ? {
+                ...current,
+                images: [...current.images, secureUrl],
+                image_public_ids: [...current.image_public_ids, publicId],
+              }
+            : current
+        );
+        setMessage("Image uploaded. Click Save Product to apply changes.");
+      }
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Media upload failed.");
+    } finally {
+      setBusyMedia(null);
+      setUploadProgress(null);
+    }
+  };
+
+  const makeCoverImage = (index: number) => {
+    if (!form || index <= 0 || index >= form.images.length) return;
+    const nextImages = [...form.images];
+    const [pickedUrl] = nextImages.splice(index, 1);
+    nextImages.unshift(pickedUrl);
+
+    const paddedIds = form.images.map((_, idx) => form.image_public_ids[idx] ?? "");
+    const [pickedId] = paddedIds.splice(index, 1);
+    paddedIds.unshift(pickedId);
+
+    setForm({
+      ...form,
+      images: nextImages,
+      image_public_ids: paddedIds,
+    });
+    setMessage("Main cover image updated. Click Save Product to save.");
+  };
+
+  const removeImage = (index: number) => {
+    if (!form) return;
+    const nextImages = form.images.filter((_, imageIndex) => imageIndex !== index);
+    const nextIds = form.images
+      .map((_, idx) => form.image_public_ids[idx] ?? "")
+      .filter((_, imageIndex) => imageIndex !== index);
+    setForm({
+      ...form,
+      images: nextImages,
+      image_public_ids: nextIds,
+    });
+  };
+
+  const saveProduct = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!form) return;
+    setBusy(true);
+    setError("");
+    if (form.images.length === 0) {
+      setError("Upload at least a main cover image before saving.");
+      setBusy(false);
+      return;
+    }
+
+    const { id, highlights_text, specs_fields, ...fields } = form;
+    const specs = fromSpecsFields(specs_fields);
+    const payload = {
+      ...fields,
+      video_url: fields.video_url?.trim() ? fields.video_url.trim() : null,
+      highlights: highlights_text
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+      specs,
+    };
+
+    const result = id
+      ? await supabase.from("products").update(payload).eq("id", id)
+      : await supabase.from("products").insert(payload);
+
+    if (result.error) {
+      setError(result.error.message);
+    } else {
+      setMessage(id ? "Product changes saved." : "Product added to the catalogue.");
+      setForm(null);
+      const { data, error: reloadError } = await supabase
+        .from("products")
+        .select("*")
+        .order("updated_at", { ascending: false });
+      if (reloadError) setError(reloadError.message);
+      else setProducts((data ?? []) as ProductRow[]);
+    }
+    setBusy(false);
+  };
+
+  const deleteProduct = async (product: ProductRow) => {
+    if (!window.confirm(`Delete ${product.name} from the catalogue?`)) return;
+    const { error: deleteError } = await supabase.from("products").delete().eq("id", product.id);
+    if (deleteError) setError(deleteError.message);
+    else {
+      setProducts((current) => current.filter((item) => item.id !== product.id));
+      if (form?.id === product.id) setForm(null);
+      setMessage("Product removed from the catalogue.");
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#080808] text-white grid place-items-center">
+        <LoaderCircle className="w-7 h-7 animate-spin text-[#FF8500]" />
+      </div>
+    );
+  }
+
+  if (!authorized) {
+    return (
+      <div className="min-h-screen bg-[#080808] text-white flex items-center justify-center px-4 py-12">
+        <form onSubmit={signIn} className="w-full max-w-md border border-white/15 bg-[#111111] p-7 sm:p-9">
+          <Link href="/" className="inline-flex items-center gap-2 text-xs uppercase tracking-widest text-[#FF8500] hover:text-white">
+            <ArrowLeft className="w-4 h-4" /> Storefront
+          </Link>
+          <p className="mt-9 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.2em] text-[#FF8500]">
+            RC Man Karnataka
+          </p>
+          <h1 className="mt-2 font-[family-name:var(--font-bebas-neue)] text-5xl uppercase">Admin Sign In</h1>
+          <p className="mt-2 text-sm text-white/55">Sign in with the owner account created in Supabase Auth.</p>
+          {error && <p role="alert" className="mt-5 border border-red-400/30 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
+          <label className="mt-6 block text-[10px] uppercase tracking-widest text-white/55">
+            Owner email
+            <input
+              type="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="mt-2 w-full border border-white/15 bg-black px-3.5 py-3 text-sm text-white outline-none focus:border-[#FF8500]"
+            />
+          </label>
+          <label className="mt-4 block text-[10px] uppercase tracking-widest text-white/55">
+            Password
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="mt-2 w-full border border-white/15 bg-black px-3.5 py-3 text-sm text-white outline-none focus:border-[#FF8500]"
+            />
+          </label>
+          <button
+            disabled={busy}
+            className="mt-6 w-full bg-[#E52B20] px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-white transition-colors hover:bg-[#FF8500] disabled:opacity-50"
+          >
+            {busy ? "Signing in…" : "Sign In"}
+          </button>
+          <p className="mt-4 text-xs leading-relaxed text-white/40">
+            Admin access is limited to the account added to the admin_users table.
+          </p>
+        </form>
+      </div>
+    );
+  }
+
+  const activeTag: ProductTag = form ? getActiveTag(form) : "none";
+  const coverImage = form?.images[0] ?? null;
+
+  return (
+    <div className="min-h-screen bg-[#F5F2EC] text-[#111111]">
+      <header className="border-b border-white/10 bg-[#080808] text-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-8">
+          <div>
+            <p className="font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.2em] text-[#FF8500]">
+              RC Man Karnataka
+            </p>
+            <h1 className="font-[family-name:var(--font-space-grotesk)] text-lg font-bold uppercase">
+              Catalogue Admin
+            </h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-white/55 sm:inline">{email}</span>
+            <Link
+              href="/"
+              className="border border-white/20 px-3 py-2 text-[10px] uppercase tracking-wider hover:border-white"
+            >
+              Storefront
+            </Link>
+            <button
+              type="button"
+              onClick={signOut}
+              className="inline-flex items-center gap-2 border border-white/20 px-3 py-2 text-[10px] uppercase tracking-wider hover:border-white cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Sign out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-8 sm:py-10">
+        <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="border border-black/10 bg-white p-4">
+            <p className="text-[10px] uppercase tracking-widest text-black/50">Catalogue items</p>
+            <p className="mt-1 text-2xl font-bold">{products.length}</p>
+          </div>
+          <div className="border border-black/10 bg-white p-4">
+            <p className="text-[10px] uppercase tracking-widest text-black/50">Published</p>
+            <p className="mt-1 text-2xl font-bold">{publishedCount}</p>
+          </div>
+          <div className="col-span-2 border border-black/10 bg-white p-4 sm:col-span-1">
+            <p className="text-[10px] uppercase tracking-widest text-black/50">Cloudinary Media</p>
+            <p className="mt-1 text-sm font-semibold">Images &amp; Videos Connected</p>
+          </div>
+        </div>
+
+        {error && (
+          <div role="alert" className="mb-5 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {error}
+          </div>
+        )}
+        {message && (
+          <div role="status" className="mb-5 flex items-center gap-2 border border-green-300 bg-green-50 px-4 py-3 text-sm text-green-900">
+            <Check className="h-4 w-4 shrink-0" />
+            <span>{message}</span>
+          </div>
+        )}
+
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-bold uppercase">Products</h2>
+            <p className="mt-1 text-sm text-black/55">
+              Edit catalogue details, main cover image, manual specifications, single tag, and product video.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setError("");
+              setMessage("");
+              setForm(newProduct(categories[0]?.slug ?? "monster-trucks"));
+              scrollToForm();
+            }}
+            className="inline-flex items-center gap-2 bg-[#111111] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20] cursor-pointer"
+          >
+            <Plus className="h-4 w-4" /> Add Product
+          </button>
+        </div>
+
+        {form && (
+          <form ref={formRef} onSubmit={saveProduct} className="mb-8 border border-black/15 bg-white p-4 sm:p-7 scroll-mt-6">
+            <div className="mb-6 flex items-center justify-between gap-4 border-b border-black/10 pb-4">
+              <div>
+                <p className="font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-widest text-[#E52B20]">
+                  {form.id ? `Editing · ${form.name || form.slug}` : "New listing"}
+                </p>
+                <h3 className="mt-1 text-xl font-bold">Product details</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setForm(null)}
+                aria-label="Close product form"
+                className="p-2 hover:bg-black/5 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Top Main Cover Image Banner + Core Identity */}
+            <div className="mb-6 grid gap-6 border border-black/10 bg-[#F5F2EC]/60 p-4 lg:grid-cols-12 items-center">
+              <div className="lg:col-span-4">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-black/60">
+                  Main Cover Image
+                </p>
+                <div className="relative aspect-[4/3] w-full overflow-hidden border border-black/15 bg-[#ECE8DF]">
+                  {coverImage ? (
+                    <img
+                      src={coverImage}
+                      alt={form.name ? `${form.name} main cover` : "Main cover image"}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="grid h-full place-items-center text-center p-4 text-xs text-black/45">
+                      No main cover image selected
+                    </div>
+                  )}
+                  {coverImage && (
+                    <span className="absolute left-2 top-2 bg-[#111111] px-2 py-0.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-wider text-white">
+                      Main Cover
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 bg-[#111111] px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    <span>
+                      {busyMedia === "cover"
+                        ? `Uploading ${uploadProgress ?? 0}%`
+                        : coverImage
+                        ? "Replace Cover Image"
+                        : "Upload Cover Image"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      className="sr-only"
+                      disabled={busyMedia !== null}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void uploadMedia(file, "cover");
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="lg:col-span-8 grid gap-4 sm:grid-cols-2">
+                <Field label="Product name" value={form.name} onChange={(value) => updateForm("name", value)} required />
+                <Field
+                  label="URL slug"
+                  value={form.slug}
+                  onChange={(value) => updateForm("slug", value.toLowerCase().replace(/\s+/g, "-"))}
+                  required
+                />
+                <Field label="Subtitle" value={form.subtitle} onChange={(value) => updateForm("subtitle", value)} />
+                <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                  Category
+                  <select
+                    value={form.category_slug}
+                    onChange={(event) => updateForm("category_slug", event.target.value)}
+                    className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black"
+                  >
+                    {categories.map((category) => (
+                      <option key={category.slug} value={category.slug}>
+                        {category.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <Field label="Vehicle type" value={form.vehicle_type_label} onChange={(value) => updateForm("vehicle_type_label", value)} />
+              <Field label="Price (₹)" type="number" min="0" value={String(form.price)} onChange={(value) => updateForm("price", Number(value))} required />
+              <Field
+                label="Original price (₹)"
+                type="number"
+                min="0"
+                value={form.original_price == null ? "" : String(form.original_price)}
+                onChange={(value) => updateForm("original_price", value === "" ? null : Number(value))}
+              />
+              <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                Availability
+                <select
+                  value={form.availability}
+                  onChange={(event) => updateForm("availability", event.target.value as ProductForm["availability"])}
+                  className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black"
+                >
+                  <option value="sample-available">Available</option>
+                  <option value="sample-unavailable">Unavailable</option>
+                </select>
+              </label>
+              <Field label="Availability label" value={form.availability_label} onChange={(value) => updateForm("availability_label", value)} />
+            </div>
+
+            <label className="mt-4 block text-[10px] uppercase tracking-wider text-black/55">
+              Description
+              <textarea
+                rows={3}
+                value={form.description}
+                onChange={(event) => updateForm("description", event.target.value)}
+                className="mt-2 w-full border border-black/15 px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
+              />
+            </label>
+
+            <label className="mt-4 block text-[10px] uppercase tracking-wider text-black/55">
+              Highlights <span className="normal-case tracking-normal">(one per line)</span>
+              <textarea
+                rows={3}
+                value={form.highlights_text}
+                onChange={(event) => updateForm("highlights_text", event.target.value)}
+                className="mt-2 w-full border border-black/15 px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
+              />
+            </label>
+
+            {/* Manual Technical Specifications Form Fields (replaces JSON textarea) */}
+            <fieldset className="mt-6 border border-black/12 bg-[#F5F2EC]/45 p-4 sm:p-5">
+              <legend className="px-2 font-[family-name:var(--font-ibm-plex-mono)] text-[11px] font-semibold uppercase tracking-wider text-black">
+                Technical Specifications (Manual Entry)
+              </legend>
+              <p className="mb-4 text-xs text-black/55">
+                Type each specification directly below—no JSON formatting required.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Field
+                  label="RC Vehicle Type"
+                  placeholder="e.g. RC Monster Truck"
+                  value={form.specs_fields.vehicleType}
+                  onChange={(value) => updateSpecField("vehicleType", value)}
+                />
+                <Field
+                  label="Scale"
+                  placeholder="e.g. 1/8 Scale"
+                  value={form.specs_fields.scale}
+                  onChange={(value) => updateSpecField("scale", value)}
+                />
+                <Field
+                  label="Drive System"
+                  placeholder="e.g. 4WD Shaft Drive"
+                  value={form.specs_fields.driveSystem}
+                  onChange={(value) => updateSpecField("driveSystem", value)}
+                />
+                <Field
+                  label="Battery Details"
+                  placeholder="e.g. 2S 7.4V 3000mAh LiPo"
+                  value={form.specs_fields.batteryDetails}
+                  onChange={(value) => updateSpecField("batteryDetails", value)}
+                />
+                <Field
+                  label="Control Range"
+                  placeholder="e.g. Up to 120 meters"
+                  value={form.specs_fields.controlRange}
+                  onChange={(value) => updateSpecField("controlRange", value)}
+                />
+                <Field
+                  label="Top Speed"
+                  placeholder="e.g. 45 km/h"
+                  value={form.specs_fields.topSpeed}
+                  onChange={(value) => updateSpecField("topSpeed", value)}
+                />
+                <Field
+                  label="Recommended Age"
+                  placeholder="e.g. 14+ years"
+                  value={form.specs_fields.recommendedAge}
+                  onChange={(value) => updateSpecField("recommendedAge", value)}
+                />
+                <Field
+                  label="Charging Time"
+                  placeholder="e.g. 120–150 minutes"
+                  value={form.specs_fields.chargingTime}
+                  onChange={(value) => updateSpecField("chargingTime", value)}
+                />
+              </div>
+              <label className="mt-4 block text-[10px] uppercase tracking-wider text-black/55">
+                Included Accessories <span className="normal-case tracking-normal">(one per line)</span>
+                <textarea
+                  rows={3}
+                  placeholder={"2.4GHz Transmitter\nRechargeable Battery & USB Charger\nUser Manual"}
+                  value={form.specs_fields.includedAccessoriesText}
+                  onChange={(event) => updateSpecField("includedAccessoriesText", event.target.value)}
+                  className="mt-2 w-full border border-black/15 bg-white px-3 py-2.5 text-sm text-black outline-none focus:border-[#E52B20]"
+                />
+              </label>
+            </fieldset>
+
+            {/* Gallery Images & Video Upload */}
+            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+              <section className="border border-black/10 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-semibold">Gallery images</h4>
+                    <p className="mt-1 text-xs text-black/50">
+                      JPG, PNG, WebP or AVIF · up to 15 MB each. First image is Main Cover.
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 bg-[#111111] px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
+                    <ImagePlus className="h-4 w-4" />
+                    {busyMedia === "image" ? `Uploading ${uploadProgress ?? 0}%` : "Add Images"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      multiple
+                      className="sr-only"
+                      disabled={busyMedia !== null}
+                      onChange={(event) => {
+                        const files = Array.from(event.target.files ?? []);
+                        event.target.value = "";
+                        void (async () => {
+                          for (const file of files) {
+                            await uploadMedia(file, "image");
+                          }
+                        })();
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {form.images.length > 0 ? (
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {form.images.map((image, index) => (
+                      <div
+                        key={`${image}-${index}`}
+                        className={`relative aspect-[4/3] bg-black/5 border-2 ${
+                          index === 0 ? "border-[#E52B20]" : "border-black/10"
+                        }`}
+                      >
+                        <img
+                          src={image}
+                          alt={`Product image ${index + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        {index === 0 ? (
+                          <span className="absolute left-1 top-1 bg-[#E52B20] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
+                            Cover
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => makeCoverImage(index)}
+                            className="absolute left-1 bottom-1 inline-flex items-center gap-1 bg-black/80 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20] cursor-pointer"
+                          >
+                            <Star className="h-2.5 w-2.5" /> Make Cover
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeImage(index)}
+                          aria-label={`Remove image ${index + 1}`}
+                          className="absolute right-1 top-1 bg-black/80 p-1 text-white hover:bg-[#E52B20] cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 text-xs text-black/45">No images uploaded yet.</p>
+                )}
+              </section>
+
+              <section className="border border-black/10 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-semibold">Product video</h4>
+                    <p className="mt-1 text-xs text-black/50">
+                      MP4, WebM, MOV, M4V or MKV · up to 100 MB (auto-converted for web playback)
+                    </p>
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-2 bg-[#111111] px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
+                    <Upload className="h-4 w-4" />
+                    {busyMedia === "video"
+                      ? `Uploading ${uploadProgress ?? 0}%`
+                      : form.video_url
+                      ? "Replace video"
+                      : "Upload video"}
+                    <input
+                      type="file"
+                      accept="video/*,.mp4,.mov,.webm,.m4v,.mkv,.avi"
+                      className="sr-only"
+                      disabled={busyMedia !== null}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void uploadMedia(file, "video");
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {busyMedia === "video" && uploadProgress !== null && (
+                  <div className="mt-3">
+                    <div className="flex items-center justify-between text-[11px] font-[family-name:var(--font-ibm-plex-mono)] text-black/70 mb-1">
+                      <span>{uploadProgress < 100 ? "Uploading to Cloudinary…" : "Finalizing video…"}</span>
+                      <span>{uploadProgress}%</span>
+                    </div>
+                    <div className="h-2 w-full bg-black/10 overflow-hidden">
+                      <div
+                        className="h-full bg-[#E52B20] transition-all duration-150"
+                        style={{ width: `${uploadProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {form.video_url ? (
+                  <div className="mt-4">
+                    <video
+                      key={form.video_url}
+                      src={form.video_url}
+                      controls
+                      preload="metadata"
+                      playsInline
+                      className="aspect-video w-full bg-black"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateForm("video_url", null);
+                        updateForm("video_public_id", null);
+                      }}
+                      className="mt-2 inline-flex items-center gap-1 text-xs text-red-700 hover:underline cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Remove video from listing
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-4 flex aspect-video items-center justify-center gap-2 bg-[#111111] text-xs uppercase tracking-widest text-white/50">
+                    <Film className="h-5 w-5" /> No video uploaded
+                  </div>
+                )}
+
+                <label className="mt-3 block text-[10px] uppercase tracking-wider text-black/55">
+                  Or paste direct video URL (optional)
+                  <input
+                    type="url"
+                    placeholder="https://res.cloudinary.com/..."
+                    value={form.video_url ?? ""}
+                    onChange={(event) => updateForm("video_url", event.target.value || null)}
+                    className="mt-1.5 w-full border border-black/15 px-3 py-2 text-xs text-black outline-none focus:border-[#E52B20]"
+                  />
+                </label>
+              </section>
+            </div>
+
+            {/* Visibility + Single-Select Storefront Tag (One at a time) */}
+            <div className="mt-6 flex flex-col gap-4 border-t border-black/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-xs">
+                <Toggle
+                  label="Published on Storefront"
+                  checked={form.is_published}
+                  onChange={(value) => updateForm("is_published", value)}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-wider text-black/55">
+                  Product Tag (One at a time):
+                </span>
+                {(
+                  [
+                    { id: "none", label: "No Tag" },
+                    { id: "featured", label: "Featured" },
+                    { id: "bestseller", label: "Bestseller" },
+                    { id: "new_arrival", label: "New Arrival" },
+                  ] as const
+                ).map((tag) => {
+                  const selected = activeTag === tag.id;
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      onClick={() => selectSingleTag(tag.id)}
+                      aria-pressed={selected}
+                      className={`border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                        selected
+                          ? tag.id === "none"
+                            ? "border-[#111111] bg-[#111111] text-white"
+                            : "border-[#E52B20] bg-[#E52B20] text-white"
+                          : "border-black/15 bg-white text-black/75 hover:border-black"
+                      }`}
+                    >
+                      {tag.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setForm(null)}
+                className="border border-black/20 px-5 py-3 text-xs font-semibold uppercase tracking-wider hover:bg-black/5 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={busy || busyMedia !== null}
+                className="inline-flex items-center gap-2 bg-[#E52B20] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#111111] disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="h-4 w-4" />
+                {busy ? "Saving…" : "Save Product"}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Product List */}
+        <div className="overflow-hidden border border-black/10 bg-white">
+          {products.length === 0 ? (
+            <div className="p-10 text-center">
+              <p className="font-semibold">No products in the backend yet.</p>
+              <p className="mt-1 text-sm text-black/50">
+                Add a product here after running the catalogue SQL migration.
+              </p>
+            </div>
+          ) : (
+            products.map((product) => {
+              const isEditingThis = form?.id === product.id;
+              const tagLabel = product.is_featured
+                ? "Featured"
+                : product.is_bestseller
+                ? "Bestseller"
+                : product.is_new_arrival
+                ? "New Arrival"
+                : null;
+              return (
+                <article
+                  key={product.id}
+                  className={`flex flex-col gap-4 border-b border-black/10 p-4 last:border-b-0 sm:flex-row sm:items-center sm:p-5 ${
+                    isEditingThis ? "bg-[#FFF8F6] ring-1 ring-inset ring-[#E52B20]" : ""
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-4">
+                    <div className="h-16 w-20 shrink-0 bg-black/5 overflow-hidden border border-black/10">
+                      {product.images?.[0] ? (
+                        <img
+                          src={product.images[0]}
+                          alt={product.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="grid h-full place-items-center">
+                          <ImagePlus className="h-5 w-5 text-black/25" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="truncate font-semibold">{product.name}</h3>
+                        {isEditingThis && (
+                          <span className="bg-[#E52B20] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
+                            Editing
+                          </span>
+                        )}
+                        {tagLabel && (
+                          <span className="border border-black/15 bg-[#F5F2EC] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-black">
+                            {tagLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-xs text-black/50">
+                        {product.slug} · ₹{product.price.toLocaleString("en-IN")}
+                      </p>
+                      <p className="mt-1 text-[10px] uppercase tracking-wider text-black/45">
+                        {categories.find((category) => category.slug === product.category_slug)?.name ??
+                          product.category_slug}{" "}
+                        · {product.is_published ? "Published" : "Draft"}
+                        {product.video_url ? " · Video" : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setMessage("");
+                        setForm(editProduct(product));
+                        scrollToForm();
+                      }}
+                      className="border border-black/15 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider hover:border-black cursor-pointer"
+                    >
+                      {isEditingThis ? "Focus Editor" : "Edit"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteProduct(product)}
+                      aria-label={`Delete ${product.name}`}
+                      className="border border-red-200 px-3 py-2.5 text-red-700 hover:bg-red-50 cursor-pointer"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+        <p className="mt-5 text-xs leading-relaxed text-black/45">
+          Uploaded media is attached to the product when you save the listing.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  type = "text",
+  required = false,
+  min,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: string;
+  required?: boolean;
+  min?: string;
+  placeholder?: string;
+}) {
+  return (
+    <label className="block text-[10px] uppercase tracking-wider text-black/55">
+      {label}
+      <input
+        type={type}
+        min={min}
+        required={required}
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
+      />
+    </label>
+  );
+}
+
+function Toggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-2 font-medium">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="accent-[#E52B20]"
+      />
+      {label}
+    </label>
+  );
+}
