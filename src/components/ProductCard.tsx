@@ -7,7 +7,7 @@ import { Eye, ShoppingBag, ArrowUpRight, Play } from "lucide-react";
 import type { Product } from "@/types/catalog";
 import { AnimatedPrice } from "@/components/AnimatedPrice";
 import { formatINR } from "@/lib/format";
-import { getProductTagLabel } from "@/lib/catalog-shared";
+import { getProductTagLabel, isProductSoldOut } from "@/lib/catalog-shared";
 import { useCart } from "@/context/CartContext";
 
 interface ProductCardProps {
@@ -22,7 +22,7 @@ export function ProductCard({
   variant = "light",
 }: ProductCardProps) {
   const { addItem } = useCart();
-  const isUnavailable = product.availability === "sample-unavailable";
+  const isSoldOut = isProductSoldOut(product);
   const isDark = variant === "dark";
   const tagLabel = getProductTagLabel(product);
 
@@ -34,41 +34,56 @@ export function ProductCard({
           : "bg-white border-[#111111]/12 hover:border-[#111111]/45 text-[#111111]"
       }`}
     >
-      {/* Image Frame */}
+      {/* Image Frame — completely blanked with SOLD OUT when sold out */}
       <div className="relative aspect-[4/3] bg-[#ECE8DF] overflow-hidden">
-        <Link
-          href={`/product/${product.slug}`}
-          className="block w-full h-full relative"
-          aria-label={`View ${product.name}`}
-        >
-          <Image
-            src={product.images[0] ?? "/images/products/titan-monster-truck.jpg"}
-            alt={product.name}
-            fill
-            className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-          />
-        </Link>
+        {isSoldOut ? (
+          <Link
+            href={`/product/${product.slug}`}
+            aria-label={`${product.name} — Sold Out`}
+            className="flex h-full w-full flex-col items-center justify-center bg-[#0D0D0D] text-center p-4"
+          >
+            <span className="border-2 border-[#E52B20] bg-[#E52B20]/15 px-4 py-1.5 font-[family-name:var(--font-bebas-neue)] text-3xl tracking-[0.14em] text-white uppercase">
+              Sold Out
+            </span>
+            <span className="mt-2 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.18em] text-[#929292]">
+              Restocking Soon
+            </span>
+          </Link>
+        ) : (
+          <Link
+            href={`/product/${product.slug}`}
+            className="block w-full h-full relative"
+            aria-label={`View ${product.name}`}
+          >
+            <Image
+              src={product.images[0] ?? "/images/products/titan-monster-truck.jpg"}
+              alt={product.name}
+              fill
+              className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            />
+          </Link>
+        )}
 
-        {/* Top Badges: Availability + Active Tag */}
+        {/* Top Badges: Availability/Sold Out + Active Tag */}
         <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2 pointer-events-none">
           <span
             className={`px-2 py-0.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.12em] ${
-              isUnavailable
-                ? "bg-[#111111] text-[#FF8500]"
+              isSoldOut
+                ? "bg-[#E52B20] text-white font-semibold"
                 : "bg-[#111111]/88 text-white"
             }`}
           >
-            {product.availabilityLabel}
+            {isSoldOut ? "Sold Out" : product.availabilityLabel}
           </span>
           {tagLabel ? (
             <span
-              className={`px-2 py-0.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.12em] text-white ${
+              className={`px-2 py-0.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.12em] ${
                 tagLabel === "Featured"
-                  ? "bg-[#E52B20]"
+                  ? "bg-[#E52B20] text-white"
                   : tagLabel === "Bestseller"
                   ? "bg-[#FF8500] text-[#111111] font-semibold"
-                  : "bg-[#111111]"
+                  : "bg-[#111111] text-white"
               }`}
             >
               {tagLabel}
@@ -80,8 +95,8 @@ export function ProductCard({
           ) : null}
         </div>
 
-        {/* Bottom Badges: Video Indicator + Quick View */}
-        {product.video && (
+        {/* Bottom Badges: Video Indicator + Quick View (hidden cover when sold out) */}
+        {!isSoldOut && product.video && (
           <Link
             href={`/product/${product.slug}?view=video`}
             aria-label={`Watch video for ${product.name}`}
@@ -92,7 +107,7 @@ export function ProductCard({
           </Link>
         )}
 
-        {onQuickView && (
+        {onQuickView && !isSoldOut && (
           <button
             type="button"
             onClick={() => onQuickView(product)}
@@ -145,10 +160,12 @@ export function ProductCard({
         <div className="pt-3 border-t border-current/10 flex items-center gap-2">
           <button
             type="button"
-            disabled={isUnavailable}
-            onClick={() => addItem(product, 1)}
+            disabled={isSoldOut}
+            onClick={() => {
+              if (!isSoldOut) addItem(product, 1);
+            }}
             className={`flex-1 py-2.5 px-3 font-[family-name:var(--font-space-grotesk)] text-[11px] font-semibold uppercase tracking-[0.14em] inline-flex items-center justify-center gap-1.5 transition-colors ${
-              isUnavailable
+              isSoldOut
                 ? isDark
                   ? "bg-white/10 text-white/40 cursor-not-allowed"
                   : "bg-[#EFECE4] text-[#929292] cursor-not-allowed"
@@ -158,7 +175,7 @@ export function ProductCard({
             }`}
           >
             <ShoppingBag className="w-3.5 h-3.5" />
-            <span>{isUnavailable ? "Unavailable" : "Add to Bag"}</span>
+            <span>{isSoldOut ? "Sold Out" : "Add to Bag"}</span>
           </button>
 
           <Link

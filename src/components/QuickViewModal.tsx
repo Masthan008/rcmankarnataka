@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, MessageCircle, Play, ShoppingBag, X } from "lucide-react";
 import type { Product } from "@/types/catalog";
 import { formatINR } from "@/lib/format";
-import { getProductTagLabel } from "@/lib/catalog-shared";
+import { getProductTagLabel, isProductSoldOut } from "@/lib/catalog-shared";
 import { AnimatedPrice } from "@/components/AnimatedPrice";
 import { useCart } from "@/context/CartContext";
 import {
@@ -25,6 +25,7 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
   const [showVideo, setShowVideo] = useState(false);
 
   const tagLabel = product ? getProductTagLabel(product) : null;
+  const isSoldOut = product ? isProductSoldOut(product) : false;
 
   return (
     <AnimatePresence>
@@ -52,7 +53,16 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
             className="w-full max-w-3xl bg-[#F5F2EC] text-[#111111] border border-[#111111]/20 shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-12"
           >
             <div className="md:col-span-6 relative aspect-[4/3] md:aspect-auto bg-[#ECE8DF]">
-              {showVideo && product.video ? (
+              {isSoldOut ? (
+                <div className="flex h-full min-h-[260px] w-full flex-col items-center justify-center bg-[#0D0D0D] text-center p-6">
+                  <span className="border-2 border-[#E52B20] bg-[#E52B20]/15 px-5 py-2 font-[family-name:var(--font-bebas-neue)] text-4xl tracking-[0.14em] text-white uppercase">
+                    Sold Out
+                  </span>
+                  <span className="mt-2 font-[family-name:var(--font-ibm-plex-mono)] text-[11px] uppercase tracking-[0.18em] text-[#929292]">
+                    Currently Out of Stock
+                  </span>
+                </div>
+              ) : showVideo && product.video ? (
                 <video
                   src={product.video}
                   controls
@@ -77,7 +87,7 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
                 </span>
               )}
 
-              {product.video && (
+              {!isSoldOut && product.video && (
                 <button
                   type="button"
                   onClick={() => setShowVideo((v) => !v)}
@@ -125,15 +135,15 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <span
                     className={`inline-block px-2.5 py-1 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] ${
-                      product.availability === "sample-available"
-                        ? "bg-[#F5F2EC] text-[#111111] border border-[#111111]/15"
-                        : "bg-[#111111] text-[#FF8500]"
+                      isSoldOut
+                        ? "bg-[#E52B20] text-white font-semibold"
+                        : "bg-[#F5F2EC] text-[#111111] border border-[#111111]/15"
                     }`}
                   >
-                    {product.availabilityLabel}
+                    {isSoldOut ? "Sold Out" : product.availabilityLabel}
                   </span>
                   {tagLabel && (
-                    <span className="inline-block px-2.5 py-1 bg-[#E52B20] text-white font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em]">
+                    <span className="inline-block px-2.5 py-1 bg-[#111111] text-white font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em]">
                       {tagLabel}
                     </span>
                   )}
@@ -162,8 +172,9 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
               <div className="mt-6 flex flex-col gap-2.5">
                 <button
                   type="button"
-                  disabled={product.availability === "sample-unavailable"}
+                  disabled={isSoldOut}
                   onClick={() => {
+                    if (isSoldOut) return;
                     const added = addItem(product, 1);
                     if (added) {
                       setShowVideo(false);
@@ -171,17 +182,13 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
                     }
                   }}
                   className={`w-full py-3 px-4 font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors ${
-                    product.availability === "sample-unavailable"
+                    isSoldOut
                       ? "bg-[#E5E2DA] text-[#929292] cursor-not-allowed"
                       : "bg-[#111111] hover:bg-[#E52B20] text-white cursor-pointer"
                   }`}
                 >
                   <ShoppingBag className="w-4 h-4" />
-                  <span>
-                    {product.availability === "sample-unavailable"
-                      ? "Currently Unavailable"
-                      : "Add to Bag"}
-                  </span>
+                  <span>{isSoldOut ? "Sold Out" : "Add to Bag"}</span>
                 </button>
 
                 <div className="grid grid-cols-2 gap-2.5">

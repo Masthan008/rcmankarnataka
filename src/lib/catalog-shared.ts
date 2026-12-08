@@ -33,15 +33,27 @@ export function getProductTagLabel(
   return null;
 }
 
+export function isProductSoldOut(
+  product: Pick<Product, "availability" | "availabilityLabel">
+): boolean {
+  return (
+    product.availability === "sample-unavailable" ||
+    /sold\s*out/i.test(product.availabilityLabel ?? "")
+  );
+}
+
 export function cleanAvailabilityLabel(
   rawLabel: string | undefined,
   availability: Product["availability"]
 ): string {
   const trimmed = (rawLabel ?? "").trim();
+  if (availability === "sample-unavailable") {
+    return !trimmed || /sample|demo|unavailable/i.test(trimmed)
+      ? "Sold Out"
+      : trimmed;
+  }
   if (!trimmed || /sample|demo/i.test(trimmed)) {
-    return availability === "sample-unavailable"
-      ? "Currently Unavailable"
-      : "Available";
+    return "Available";
   }
   return trimmed;
 }

@@ -139,7 +139,7 @@ function newProduct(categorySlug: string): ProductForm {
     price: 0,
     original_price: null,
     availability: "sample-available",
-    availability_label: "Available — enquire",
+    availability_label: "Available",
     is_featured: false,
     is_bestseller: false,
     is_new_arrival: false,
@@ -192,11 +192,17 @@ function normalizeCloudinaryVideoUrl(secureUrl: string, format?: string): string
 function uploadWithProgress(
   url: string,
   formData: FormData,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  extraHeaders?: Record<string, string>
 ): Promise<{ status: number; json: Record<string, unknown> }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
+    if (extraHeaders) {
+      for (const [k, v] of Object.entries(extraHeaders)) {
+        xhr.setRequestHeader(k, v);
+      }
+    }
     if (onProgress) {
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable) {
@@ -209,13 +215,68 @@ function uploadWithProgress(
         const parsed = JSON.parse(xhr.responseText || "{}") as Record<string, unknown>;
         resolve({ status: xhr.status, json: parsed });
       } catch {
-        reject(new Error("Invalid response from Cloudinary."));
+        reject(new Error("Invalid upload server response."));
       }
     };
     xhr.onerror = () => reject(new Error("Network error during upload. Please check your connection and try again."));
     xhr.ontimeout = () => reject(new Error("Upload timed out. Try a smaller or compressed video file."));
     xhr.send(formData);
   });
+}
+
+async function uploadVideoChunked(
+  uploadUrl: string,
+  file: File,
+  signed: { apiKey: string; timestamp: number; folder: string; signature: string },
+  onProgress: (percent: number) => void
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  const CHUNK_SIZE = 6 * 1024 * 1024;
+  if (file.size <= CHUNK_SIZE) {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("api_key", signed.apiKey);
+    body.append("timestamp", String(signed.timestamp));
+    body.append("folder", signed.folder);
+    body.append("signature", signed.signature);
+    return uploadWithProgress(uploadUrl, body, onProgress);
+  }
+
+  const uniqueUploadId = `rcman-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  let start = 0;
+  let lastResult: { status: number; json: Record<string, unknown> } = { status: 0, json: {} };
+
+  while (start < file.size) {
+    const end = Math.min(start + CHUNK_SIZE, file.size);
+    const chunk = file.slice(start, end);
+    const body = new FormData();
+    body.append("file", chunk, file.name);
+    body.append("api_key", signed.apiKey);
+    body.append("timestamp", String(signed.timestamp));
+    body.append("folder", signed.folder);
+    body.append("signature", signed.signature);
+
+    const chunkRange = `bytes ${start}-${end - 1}/${file.size}`;
+    lastResult = await uploadWithProgress(
+      uploadUrl,
+      body,
+      (chunkPct) => {
+        const uploadedBytes = start + ((end - start) * chunkPct) / 100;
+        onProgress(Math.min(99, Math.round((uploadedBytes / file.size) * 100)));
+      },
+      {
+        "X-Unique-Upload-Id": uniqueUploadId,
+        "Content-Range": chunkRange,
+      }
+    );
+
+    if (lastResult.status < 200 || lastResult.status >= 300) {
+      return lastResult;
+    }
+    start = end;
+  }
+
+  onProgress(100);
+  return lastResult;
 }
 
 export function AdminConsole() {
@@ -230,8 +291,12 @@ export function AdminConsole() {
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [form, setForm] = useState<ProductForm | null>(null);
   const [busy, setBusy] = useState(false);
-  const [busyMedia, setBusyMedia] = useState<"image" | "cover" | "video" | null>(null);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [busyCover, setBusyCover] = useState(false);
+  const [busyImage, setBusyImage] = useState(false);
+  const [busyVideo, setBusyVideo] = useState(false);
+  const [coverProgress, setCoverProgress] = useState<number | null>(null);
+  const [imageProgress, setImageProgress] = useState<number | null>(null);
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -367,7 +432,118 @@ export function AdminConsole() {
     });
   };
 
-  const uploadMedia = async (file: File, target: "image" | "cover" | "video") => {
+  const setMediaBusy = (target: "image" | "cover" | "video", active: boolean, progress: number | null) => {
+    if (target === "cover") {
+      setBusyCover(active);
+      setCoverProgress(progress);
+    } else if (target === "video") {
+      setBusyVideo(active);
+      setVideoProgress(progress);
+    } else {
+      setBusyImage(active);
+      setImageProgress(progress);
+    }
+  };
+
+  const getSignedParams = async (resourceType: "image" | "video") => {
+    const signResponse = await fetch("/api/admin/cloudinary-signature", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resourceType }),
+    });
+    const signed = await signResponse.json();
+    if (!signResponse.ok) throw new Error(signed.error || "Could not authorize the upload.");
+    return signed as {
+      apiKey: string;
+      timestamp: number;
+      folder: string;
+      signature: string;
+      cloudName: string;
+    };
+  };
+
+  const uploadGalleryImages = async (files: File[]) => {
+    if (files.length === 0) return;
+    for (const file of files) {
+      const isImageMime = ["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type);
+      const isImageExt = /\.(jpe?g|png|webp|avif)$/i.test(file.name);
+      if (!isImageMime && !isImageExt) {
+        setError("Choose JPG, PNG, WebP, or AVIF images.");
+        return;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        setError("Images must be smaller than 15 MB.");
+        return;
+      }
+    }
+
+    setError("");
+    setMessage("");
+    setMediaBusy("image", true, 0);
+
+    try {
+      const signed = await getSignedParams("image");
+      const perFileProgress = new Array<number>(files.length).fill(0);
+      const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/image/upload`;
+
+      const results = await Promise.all(
+        files.map(async (file, idx) => {
+          const body = new FormData();
+          body.append("file", file);
+          body.append("api_key", signed.apiKey);
+          body.append("timestamp", String(signed.timestamp));
+          body.append("folder", signed.folder);
+          body.append("signature", signed.signature);
+
+          const { status, json: asset } = await uploadWithProgress(
+            uploadUrl,
+            body,
+            (pct) => {
+              perFileProgress[idx] = pct;
+              const totalPct = Math.round(
+                perFileProgress.reduce((a, b) => a + b, 0) / files.length
+              );
+              setImageProgress(totalPct);
+            }
+          );
+          if (status < 200 || status >= 300) {
+            const errMsg =
+              (asset.error as { message?: string } | undefined)?.message ||
+              "Image upload failed.";
+            throw new Error(errMsg);
+          }
+          return {
+            secureUrl: String(asset.secure_url ?? ""),
+            publicId: String(asset.public_id ?? ""),
+          };
+        })
+      );
+
+      setForm((current) =>
+        current
+          ? {
+              ...current,
+              images: [...current.images, ...results.map((r) => r.secureUrl)],
+              image_public_ids: [
+                ...current.image_public_ids,
+                ...results.map((r) => r.publicId),
+              ],
+            }
+          : current
+      );
+      setMessage(
+        results.length === 1
+          ? "Image uploaded. Click Save Product to apply changes."
+          : `${results.length} images uploaded. Click Save Product to apply changes.`
+      );
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Image upload failed.");
+    } finally {
+      setMediaBusy("image", false, null);
+    }
+  };
+
+  const uploadMedia = async (file: File, target: "cover" | "video") => {
     const resourceType = target === "video" ? "video" : "image";
     const limit = resourceType === "video" ? 100 * 1024 * 1024 : 15 * 1024 * 1024;
 
@@ -379,7 +555,7 @@ export function AdminConsole() {
         return;
       }
       if (file.size > limit) {
-        setError("Video files must be 100 MB or smaller (Cloudinary Free plan limit).");
+        setError("Video files must be 100 MB or smaller.");
         return;
       }
     } else {
@@ -397,41 +573,39 @@ export function AdminConsole() {
 
     setError("");
     setMessage("");
-    setBusyMedia(target);
-    setUploadProgress(0);
+    setMediaBusy(target, true, 0);
 
     try {
-      const signResponse = await fetch("/api/admin/cloudinary-signature", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resourceType }),
-      });
-      const signed = await signResponse.json();
-      if (!signResponse.ok) throw new Error(signed.error || "Could not authorize the upload.");
+      const signed = await getSignedParams(resourceType);
+      const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/${resourceType}/upload`;
 
-      const body = new FormData();
-      body.append("file", file);
-      body.append("api_key", signed.apiKey);
-      body.append("timestamp", String(signed.timestamp));
-      body.append("folder", signed.folder);
-      body.append("signature", signed.signature);
+      let result: { status: number; json: Record<string, unknown> };
+      if (resourceType === "video") {
+        result = await uploadVideoChunked(uploadUrl, file, signed, (pct) =>
+          setVideoProgress(pct)
+        );
+      } else {
+        const body = new FormData();
+        body.append("file", file);
+        body.append("api_key", signed.apiKey);
+        body.append("timestamp", String(signed.timestamp));
+        body.append("folder", signed.folder);
+        body.append("signature", signed.signature);
+        result = await uploadWithProgress(uploadUrl, body, (pct) =>
+          setCoverProgress(pct)
+        );
+      }
 
-      const { status, json: asset } = await uploadWithProgress(
-        `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/${resourceType}/upload`,
-        body,
-        (percent) => setUploadProgress(percent)
-      );
-
-      if (status < 200 || status >= 300) {
+      if (result.status < 200 || result.status >= 300) {
         const errMsg =
-          (asset.error as { message?: string } | undefined)?.message ||
-          "Cloudinary upload failed.";
+          (result.json.error as { message?: string } | undefined)?.message ||
+          "Upload failed.";
         throw new Error(errMsg);
       }
 
-      const secureUrl = String(asset.secure_url ?? "");
-      const publicId = String(asset.public_id ?? "");
-      const format = typeof asset.format === "string" ? asset.format : undefined;
+      const secureUrl = String(result.json.secure_url ?? "");
+      const publicId = String(result.json.public_id ?? "");
+      const format = typeof result.json.format === "string" ? result.json.format : undefined;
 
       if (resourceType === "video") {
         const playableUrl = normalizeCloudinaryVideoUrl(secureUrl, format);
@@ -444,8 +618,8 @@ export function AdminConsole() {
               }
             : current
         );
-        setMessage("Video uploaded to Cloudinary. Click Save Product to apply changes.");
-      } else if (target === "cover") {
+        setMessage("Video uploaded. Click Save Product to apply changes.");
+      } else {
         setForm((current) => {
           if (!current) return current;
           const restImages = current.images.slice(1);
@@ -457,23 +631,11 @@ export function AdminConsole() {
           };
         });
         setMessage("Main cover image updated. Click Save Product to apply changes.");
-      } else {
-        setForm((current) =>
-          current
-            ? {
-                ...current,
-                images: [...current.images, secureUrl],
-                image_public_ids: [...current.image_public_ids, publicId],
-              }
-            : current
-        );
-        setMessage("Image uploaded. Click Save Product to apply changes.");
       }
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : "Media upload failed.");
     } finally {
-      setBusyMedia(null);
-      setUploadProgress(null);
+      setMediaBusy(target, false, null);
     }
   };
 
@@ -663,8 +825,8 @@ export function AdminConsole() {
             <p className="mt-1 text-2xl font-bold">{publishedCount}</p>
           </div>
           <div className="col-span-2 border border-black/10 bg-white p-4 sm:col-span-1">
-            <p className="text-[10px] uppercase tracking-widest text-black/50">Cloudinary Media</p>
-            <p className="mt-1 text-sm font-semibold">Images &amp; Videos Connected</p>
+            <p className="text-[10px] uppercase tracking-widest text-black/50">Product media</p>
+            <p className="mt-1 text-sm font-semibold">Images &amp; Videos Ready</p>
           </div>
         </div>
 
@@ -727,7 +889,18 @@ export function AdminConsole() {
                   Main Cover Image
                 </p>
                 <div className="relative aspect-[4/3] w-full overflow-hidden border border-black/15 bg-[#ECE8DF]">
-                  {coverImage ? (
+                  {form.availability === "sample-unavailable" ? (
+                    <div className="grid h-full place-items-center bg-[#0D0D0D] p-4 text-center">
+                      <div>
+                        <span className="inline-block border-2 border-[#E52B20] bg-[#E52B20]/15 px-3 py-1 font-[family-name:var(--font-bebas-neue)] text-2xl tracking-wider text-white uppercase">
+                          Sold Out
+                        </span>
+                        <p className="mt-1.5 text-[10px] uppercase tracking-wider text-white/60">
+                          Cover blanked until restocked
+                        </p>
+                      </div>
+                    </div>
+                  ) : coverImage ? (
                     <img
                       src={coverImage}
                       alt={form.name ? `${form.name} main cover` : "Main cover image"}
@@ -738,7 +911,7 @@ export function AdminConsole() {
                       No main cover image selected
                     </div>
                   )}
-                  {coverImage && (
+                  {coverImage && form.availability !== "sample-unavailable" && (
                     <span className="absolute left-2 top-2 bg-[#111111] px-2 py-0.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-wider text-white">
                       Main Cover
                     </span>
@@ -748,8 +921,8 @@ export function AdminConsole() {
                   <label className="inline-flex cursor-pointer items-center gap-1.5 bg-[#111111] px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
                     <ImagePlus className="h-3.5 w-3.5" />
                     <span>
-                      {busyMedia === "cover"
-                        ? `Uploading ${uploadProgress ?? 0}%`
+                      {busyCover
+                        ? `Uploading… ${coverProgress ?? 0}%`
                         : coverImage
                         ? "Replace Cover Image"
                         : "Upload Cover Image"}
@@ -758,7 +931,7 @@ export function AdminConsole() {
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/avif"
                       className="sr-only"
-                      disabled={busyMedia !== null}
+                      disabled={busyCover}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = "";
@@ -805,17 +978,53 @@ export function AdminConsole() {
                 value={form.original_price == null ? "" : String(form.original_price)}
                 onChange={(value) => updateForm("original_price", value === "" ? null : Number(value))}
               />
-              <label className="block text-[10px] uppercase tracking-wider text-black/55">
-                Availability
-                <select
-                  value={form.availability}
-                  onChange={(event) => updateForm("availability", event.target.value as ProductForm["availability"])}
-                  className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black"
-                >
-                  <option value="sample-available">Available</option>
-                  <option value="sample-unavailable">Unavailable</option>
-                </select>
-              </label>
+              <div className="block text-[10px] uppercase tracking-wider text-black/55">
+                Stock Status (Sold Out Tag)
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((current) =>
+                        current
+                          ? {
+                              ...current,
+                              availability: "sample-available",
+                              availability_label: "Available",
+                            }
+                          : current
+                      )
+                    }
+                    className={`border py-3 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                      form.availability === "sample-available"
+                        ? "border-[#111111] bg-[#111111] text-white"
+                        : "border-black/15 bg-white text-black/75 hover:border-black"
+                    }`}
+                  >
+                    In Stock
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((current) =>
+                        current
+                          ? {
+                              ...current,
+                              availability: "sample-unavailable",
+                              availability_label: "Sold Out",
+                            }
+                          : current
+                      )
+                    }
+                    className={`border py-3 text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                      form.availability === "sample-unavailable"
+                        ? "border-[#E52B20] bg-[#E52B20] text-white"
+                        : "border-black/15 bg-white text-black/75 hover:border-[#E52B20]"
+                    }`}
+                  >
+                    Sold Out
+                  </button>
+                </div>
+              </div>
               <Field label="Availability label" value={form.availability_label} onChange={(value) => updateForm("availability_label", value)} />
             </div>
 
@@ -921,21 +1130,17 @@ export function AdminConsole() {
                   </div>
                   <label className="inline-flex cursor-pointer items-center gap-2 bg-[#111111] px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
                     <ImagePlus className="h-4 w-4" />
-                    {busyMedia === "image" ? `Uploading ${uploadProgress ?? 0}%` : "Add Images"}
+                    {busyImage ? `Uploading… ${imageProgress ?? 0}%` : "Add Images"}
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/avif"
                       multiple
                       className="sr-only"
-                      disabled={busyMedia !== null}
+                      disabled={busyImage}
                       onChange={(event) => {
                         const files = Array.from(event.target.files ?? []);
                         event.target.value = "";
-                        void (async () => {
-                          for (const file of files) {
-                            await uploadMedia(file, "image");
-                          }
-                        })();
+                        void uploadGalleryImages(files);
                       }}
                     />
                   </label>
@@ -994,8 +1199,8 @@ export function AdminConsole() {
                   </div>
                   <label className="inline-flex cursor-pointer items-center gap-2 bg-[#111111] px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
                     <Upload className="h-4 w-4" />
-                    {busyMedia === "video"
-                      ? `Uploading ${uploadProgress ?? 0}%`
+                    {busyVideo
+                      ? `Uploading… ${videoProgress ?? 0}%`
                       : form.video_url
                       ? "Replace video"
                       : "Upload video"}
@@ -1003,7 +1208,7 @@ export function AdminConsole() {
                       type="file"
                       accept="video/*,.mp4,.mov,.webm,.m4v,.mkv,.avi"
                       className="sr-only"
-                      disabled={busyMedia !== null}
+                      disabled={busyVideo}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = "";
@@ -1013,16 +1218,16 @@ export function AdminConsole() {
                   </label>
                 </div>
 
-                {busyMedia === "video" && uploadProgress !== null && (
+                {busyVideo && videoProgress !== null && (
                   <div className="mt-3">
                     <div className="flex items-center justify-between text-[11px] font-[family-name:var(--font-ibm-plex-mono)] text-black/70 mb-1">
-                      <span>{uploadProgress < 100 ? "Uploading to Cloudinary…" : "Finalizing video…"}</span>
-                      <span>{uploadProgress}%</span>
+                      <span>Uploading…</span>
+                      <span>{videoProgress}%</span>
                     </div>
                     <div className="h-2 w-full bg-black/10 overflow-hidden">
                       <div
                         className="h-full bg-[#E52B20] transition-all duration-150"
-                        style={{ width: `${uploadProgress}%` }}
+                        style={{ width: `${videoProgress}%` }}
                       />
                     </div>
                   </div>
@@ -1054,17 +1259,6 @@ export function AdminConsole() {
                     <Film className="h-5 w-5" /> No video uploaded
                   </div>
                 )}
-
-                <label className="mt-3 block text-[10px] uppercase tracking-wider text-black/55">
-                  Or paste direct video URL (optional)
-                  <input
-                    type="url"
-                    placeholder="https://res.cloudinary.com/..."
-                    value={form.video_url ?? ""}
-                    onChange={(event) => updateForm("video_url", event.target.value || null)}
-                    className="mt-1.5 w-full border border-black/15 px-3 py-2 text-xs text-black outline-none focus:border-[#E52B20]"
-                  />
-                </label>
               </section>
             </div>
 
@@ -1121,7 +1315,7 @@ export function AdminConsole() {
                 Cancel
               </button>
               <button
-                disabled={busy || busyMedia !== null}
+                disabled={busy || busyCover || busyImage || busyVideo}
                 className="inline-flex items-center gap-2 bg-[#E52B20] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#111111] disabled:opacity-50 cursor-pointer"
               >
                 <Save className="h-4 w-4" />
@@ -1159,7 +1353,11 @@ export function AdminConsole() {
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-4">
                     <div className="h-16 w-20 shrink-0 bg-black/5 overflow-hidden border border-black/10">
-                      {product.images?.[0] ? (
+                      {product.availability === "sample-unavailable" ? (
+                        <div className="grid h-full place-items-center bg-[#0D0D0D] text-[9px] font-bold uppercase tracking-wider text-[#E52B20]">
+                          Sold Out
+                        </div>
+                      ) : product.images?.[0] ? (
                         <img
                           src={product.images[0]}
                           alt={product.name}
@@ -1177,6 +1375,11 @@ export function AdminConsole() {
                         {isEditingThis && (
                           <span className="bg-[#E52B20] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-white">
                             Editing
+                          </span>
+                        )}
+                        {product.availability === "sample-unavailable" && (
+                          <span className="bg-[#111111] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#FF8500]">
+                            Sold Out
                           </span>
                         )}
                         {tagLabel && (

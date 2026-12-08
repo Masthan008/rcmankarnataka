@@ -373,8 +373,8 @@ export function CollectionClient({
                 className="bg-white border border-[#111111]/18 px-3 py-2.5 text-xs font-[family-name:var(--font-ibm-plex-mono)] uppercase tracking-[0.08em] focus:outline-none cursor-pointer"
               >
                 <option value="all">Availability: All</option>
-                <option value="sample-available">Available</option>
-                <option value="sample-unavailable">Currently Unavailable</option>
+                <option value="sample-available">In Stock / Available</option>
+                <option value="sample-unavailable">Sold Out</option>
               </select>
 
             <div className="flex items-center gap-2">

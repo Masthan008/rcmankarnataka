@@ -149,8 +149,8 @@ function ShopFilterPanel({
           {(
             [
               { id: "all", label: "All Listings" },
-              { id: "sample-available", label: "Available" },
-              { id: "sample-unavailable", label: "Currently Unavailable" },
+              { id: "sample-available", label: "In Stock / Available" },
+              { id: "sample-unavailable", label: "Sold Out" },
             ] as const
           ).map((opt) => (
             <button

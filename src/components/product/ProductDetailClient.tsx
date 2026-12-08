@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import type { Product } from "@/types/catalog";
 import { formatINR } from "@/lib/format";
-import { getProductTagLabel } from "@/lib/catalog-shared";
+import { getProductTagLabel, isProductSoldOut } from "@/lib/catalog-shared";
 import { AnimatedPrice } from "@/components/AnimatedPrice";
 import { useCart } from "@/context/CartContext";
 import {
@@ -56,7 +56,7 @@ export function ProductDetailClient({
     null
   );
 
-  const isUnavailable = product.availability === "sample-unavailable";
+  const isUnavailable = isProductSoldOut(product);
   const activeImage =
     product.images[selectedImageIdx] ??
     product.images[0] ??
@@ -133,7 +133,16 @@ export function ProductDetailClient({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left: Gallery & Zoom */}
           <div className="lg:col-span-7 flex flex-col gap-4">
-            {showVideo && product.video ? (
+            {isUnavailable ? (
+              <div className="relative aspect-[4/3] bg-[#0D0D0D] border border-[#111111]/15 flex flex-col items-center justify-center text-center p-6">
+                <span className="border-2 border-[#E52B20] bg-[#E52B20]/15 px-6 py-2 font-[family-name:var(--font-bebas-neue)] text-5xl tracking-[0.14em] text-white uppercase">
+                  Sold Out
+                </span>
+                <span className="mt-3 font-[family-name:var(--font-ibm-plex-mono)] text-xs uppercase tracking-[0.18em] text-[#929292]">
+                  This model is currently sold out
+                </span>
+              </div>
+            ) : showVideo && product.video ? (
               <div className="relative aspect-[4/3] bg-black border border-[#111111]/15 overflow-hidden">
                 <video
                   className="w-full h-full object-contain"
@@ -196,36 +205,37 @@ export function ProductDetailClient({
               </div>
             </div>}
 
-            {/* Thumbnail Strip */}
-            <div className="grid grid-cols-4 sm:grid-cols-5 gap-3">
-              {product.images.map((img, idx) => (
-                <button
-                  key={`${img}-${idx}`}
-                  type="button"
-                  onClick={() => { setSelectedImageIdx(idx); setVideoOverride(false); }}
-                  aria-label={`Select product image ${idx + 1}`}
-                  className={`relative aspect-[4/3] bg-[#ECE8DF] overflow-hidden border-2 transition-colors cursor-pointer ${
-                    selectedImageIdx === idx
-                      ? "border-[#E52B20]"
-                      : "border-[#111111]/15 hover:border-[#111111]"
-                  }`}
-                >
-                  <Image
-                    src={img}
-                    alt={`${product.name} thumbnail ${idx + 1}`}
-                    fill
-                    className="object-cover"
-                    sizes="160px"
-                  />
-                </button>
-              ))}
-              {product.video && (
-                <button type="button" onClick={() => setVideoOverride(true)} aria-label={`Play ${product.name} video`} className={`relative aspect-[4/3] bg-[#111111] overflow-hidden border-2 flex items-center justify-center text-white ${showVideo ? "border-[#E52B20]" : "border-[#111111]/15 hover:border-[#111111]"}`}>
-                  <Play className="w-7 h-7" />
-                  <span className="absolute bottom-1.5 text-[9px] uppercase tracking-wider">Video</span>
-                </button>
-              )}
-            </div>
+            {!isUnavailable && (
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-3">
+                {product.images.map((img, idx) => (
+                  <button
+                    key={`${img}-${idx}`}
+                    type="button"
+                    onClick={() => { setSelectedImageIdx(idx); setVideoOverride(false); }}
+                    aria-label={`Select product image ${idx + 1}`}
+                    className={`relative aspect-[4/3] bg-[#ECE8DF] overflow-hidden border-2 transition-colors cursor-pointer ${
+                      selectedImageIdx === idx && !showVideo
+                        ? "border-[#E52B20]"
+                        : "border-[#111111]/15 hover:border-[#111111]"
+                    }`}
+                  >
+                    <Image
+                      src={img}
+                      alt={`${product.name} thumbnail ${idx + 1}`}
+                      fill
+                      className="object-cover"
+                      sizes="160px"
+                    />
+                  </button>
+                ))}
+                {product.video && (
+                  <button type="button" onClick={() => setVideoOverride(true)} aria-label={`Play ${product.name} video`} className={`relative aspect-[4/3] bg-[#111111] overflow-hidden border-2 flex items-center justify-center text-white ${showVideo ? "border-[#E52B20]" : "border-[#111111]/15 hover:border-[#111111]"}`}>
+                    <Play className="w-7 h-7" />
+                    <span className="absolute bottom-1.5 text-[9px] uppercase tracking-wider">Video</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Right: Summary & Actions */}
@@ -246,11 +256,11 @@ export function ProductDetailClient({
                 <span
                   className={`px-2.5 py-1 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] ${
                     isUnavailable
-                      ? "bg-[#111111] text-[#FF8500]"
+                      ? "bg-[#E52B20] text-white font-semibold"
                       : "bg-[#F5F2EC] text-[#111111] border border-[#111111]/15"
                   }`}
                 >
-                  {product.availabilityLabel}
+                  {isUnavailable ? "Sold Out" : product.availabilityLabel}
                 </span>
               </div>
             </div>
@@ -343,7 +353,7 @@ export function ProductDetailClient({
                     <ShoppingBag className="w-4 h-4" />
                     <span>
                       {isUnavailable
-                        ? "Currently Unavailable"
+                        ? "Sold Out"
                         : "Add to Bag"}
                     </span>
                   </>

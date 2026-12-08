@@ -105,7 +105,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const closeDrawer = useCallback(() => setIsDrawerOpen(false), []);
 
   const addItem = useCallback((product: Product, quantity = 1): boolean => {
-    if (product.availability === "sample-unavailable" || quantity <= 0) {
+    if (
+      product.availability === "sample-unavailable" ||
+      /sold\s*out/i.test(product.availabilityLabel ?? "") ||
+      quantity <= 0
+    ) {
       return false;
     }
 
