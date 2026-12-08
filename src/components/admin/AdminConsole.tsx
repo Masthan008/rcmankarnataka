@@ -10,6 +10,7 @@ import {
   LoaderCircle,
   LogOut,
   Plus,
+  Search,
   Save,
   Star,
   Trash2,
@@ -289,6 +290,11 @@ export function AdminConsole() {
   const [message, setMessage] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [productSearch, setProductSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [stockFilter, setStockFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [mediaFilter, setMediaFilter] = useState("all");
   const [form, setForm] = useState<ProductForm | null>(null);
   const [busy, setBusy] = useState(false);
   const [busyCover, setBusyCover] = useState(false);
@@ -304,6 +310,42 @@ export function AdminConsole() {
     () => products.filter((product) => product.is_published).length,
     [products]
   );
+
+  const filteredProducts = useMemo(() => {
+    const query = productSearch.trim().toLocaleLowerCase();
+    return products.filter((product) => {
+      const categoryName =
+        categories.find((category) => category.slug === product.category_slug)?.name ??
+        product.category_slug;
+      const matchesSearch =
+        !query ||
+        [product.name, product.slug, product.subtitle, product.vehicle_type_label, categoryName]
+          .some((value) => value?.toLocaleLowerCase().includes(query));
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "published" && product.is_published) ||
+        (statusFilter === "draft" && !product.is_published);
+      const matchesStock =
+        stockFilter === "all" ||
+        (stockFilter === "available" && product.availability === "sample-available") ||
+        (stockFilter === "sold-out" && product.availability === "sample-unavailable");
+      const matchesCategory =
+        categoryFilter === "all" || product.category_slug === categoryFilter;
+      const matchesMedia =
+        mediaFilter === "all" ||
+        (mediaFilter === "video" && Boolean(product.video_url)) ||
+        (mediaFilter === "no-video" && !product.video_url);
+
+      return matchesSearch && matchesStatus && matchesStock && matchesCategory && matchesMedia;
+    });
+  }, [products, categories, productSearch, statusFilter, stockFilter, categoryFilter, mediaFilter]);
+
+  const hasActiveProductFilters =
+    productSearch.trim() !== "" ||
+    statusFilter !== "all" ||
+    stockFilter !== "all" ||
+    categoryFilter !== "all" ||
+    mediaFilter !== "all";
 
   const scrollToForm = () => {
     requestAnimationFrame(() => {
@@ -1325,6 +1367,94 @@ export function AdminConsole() {
           </form>
         )}
 
+        <section
+          aria-label="Search and filter products"
+          className="mb-3 grid gap-2 border border-black/10 bg-white p-3 sm:grid-cols-2 lg:grid-cols-6"
+        >
+          <label className="relative sm:col-span-2 lg:col-span-2">
+            <span className="sr-only">Search products</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-black/40" />
+            <input
+              type="search"
+              value={productSearch}
+              onChange={(event) => setProductSearch(event.target.value)}
+              placeholder="Search name, slug, type, or category"
+              className="w-full border border-black/15 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#E52B20]"
+            />
+          </label>
+          <label>
+            <span className="sr-only">Filter by publication status</span>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              className="w-full border border-black/15 bg-white px-3 py-2.5 text-xs uppercase tracking-wide outline-none focus:border-[#E52B20]"
+            >
+              <option value="all">All Listings</option>
+              <option value="published">Published</option>
+              <option value="draft">Drafts</option>
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Filter by stock status</span>
+            <select
+              value={stockFilter}
+              onChange={(event) => setStockFilter(event.target.value)}
+              className="w-full border border-black/15 bg-white px-3 py-2.5 text-xs uppercase tracking-wide outline-none focus:border-[#E52B20]"
+            >
+              <option value="all">All Stock</option>
+              <option value="available">In Stock</option>
+              <option value="sold-out">Sold Out</option>
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Filter by category</span>
+            <select
+              value={categoryFilter}
+              onChange={(event) => setCategoryFilter(event.target.value)}
+              className="w-full border border-black/15 bg-white px-3 py-2.5 text-xs uppercase tracking-wide outline-none focus:border-[#E52B20]"
+            >
+              <option value="all">All Categories</option>
+              {categories.map((category) => (
+                <option key={category.slug} value={category.slug}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Filter by video</span>
+            <select
+              value={mediaFilter}
+              onChange={(event) => setMediaFilter(event.target.value)}
+              className="w-full border border-black/15 bg-white px-3 py-2.5 text-xs uppercase tracking-wide outline-none focus:border-[#E52B20]"
+            >
+              <option value="all">All Media</option>
+              <option value="video">Has Video</option>
+              <option value="no-video">No Video</option>
+            </select>
+          </label>
+          <div className="flex items-center justify-between gap-3 text-xs text-black/55 sm:col-span-2 lg:col-span-6">
+            <span>
+              Showing {filteredProducts.length} of {products.length} products
+            </span>
+            {hasActiveProductFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProductSearch("");
+                  setStatusFilter("all");
+                  setStockFilter("all");
+                  setCategoryFilter("all");
+                  setMediaFilter("all");
+                }}
+                className="font-semibold uppercase tracking-wider text-[#E52B20] hover:text-[#111111]"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        </section>
+
         {/* Product List */}
         <div className="overflow-hidden border border-black/10 bg-white">
           {products.length === 0 ? (
@@ -1334,8 +1464,15 @@ export function AdminConsole() {
                 Add a product here after running the catalogue SQL migration.
               </p>
             </div>
+          ) : filteredProducts.length === 0 ? (
+            <div className="p-10 text-center">
+              <p className="font-semibold">No products match these filters.</p>
+              <p className="mt-1 text-sm text-black/50">
+                Try another search term or clear the current filters.
+              </p>
+            </div>
           ) : (
-            products.map((product) => {
+            filteredProducts.map((product) => {
               const isEditingThis = form?.id === product.id;
               const tagLabel = product.is_featured
                 ? "Featured"
