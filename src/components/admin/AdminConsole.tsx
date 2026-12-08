@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   Check,
@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import { createOptionalClient } from "@/lib/supabase/client";
 
 type Category = { slug: string; name: string };
 type ProductTag = "none" | "featured" | "bestseller" | "new_arrival";
@@ -67,8 +67,6 @@ type ProductForm = Omit<ProductRow, "id" | "created_at" | "updated_at"> & {
   highlights_text: string;
   specs_fields: SpecsFields;
 };
-
-const supabase = createClient();
 
 const KNOWN_SPEC_KEYS = new Set([
   "vehicleType",
@@ -221,6 +219,7 @@ function uploadWithProgress(
 }
 
 export function AdminConsole() {
+  const supabase = useMemo(() => createOptionalClient(), []);
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const [email, setEmail] = useState("");
@@ -247,7 +246,12 @@ export function AdminConsole() {
     });
   };
 
-  const loadCatalog = async (userId: string) => {
+  const loadCatalog = useCallback(async (userId: string) => {
+    if (!supabase) {
+      setError("Supabase environment variables are not configured.");
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     const { data: membership, error: membershipError } = await supabase
@@ -280,11 +284,18 @@ export function AdminConsole() {
     }
     setAuthorized(true);
     setLoading(false);
-  };
+  }, [supabase]);
 
   useEffect(() => {
     let active = true;
     const initialize = async () => {
+      if (!supabase) {
+        if (active) {
+          setError("Supabase environment variables are not configured on this deployment.");
+          setLoading(false);
+        }
+        return;
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!active) return;
       if (user) {
@@ -296,10 +307,14 @@ export function AdminConsole() {
     };
     void initialize();
     return () => { active = false; };
-  }, []);
+  }, [loadCatalog, supabase]);
 
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!supabase) {
+      setError("Supabase environment variables are not configured.");
+      return;
+    }
     setBusy(true);
     setError("");
     const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
@@ -313,7 +328,7 @@ export function AdminConsole() {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    if (supabase) await supabase.auth.signOut();
     setAuthorized(false);
     setProducts([]);
     setForm(null);
@@ -495,7 +510,7 @@ export function AdminConsole() {
 
   const saveProduct = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form) return;
+    if (!form || !supabase) return;
     setBusy(true);
     setError("");
     if (form.images.length === 0) {
@@ -536,7 +551,7 @@ export function AdminConsole() {
   };
 
   const deleteProduct = async (product: ProductRow) => {
-    if (!window.confirm(`Delete ${product.name} from the catalogue?`)) return;
+    if (!supabase || !window.confirm(`Delete ${product.name} from the catalogue?`)) return;
     const { error: deleteError } = await supabase.from("products").delete().eq("id", product.id);
     if (deleteError) setError(deleteError.message);
     else {

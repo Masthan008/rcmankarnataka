@@ -1,10 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Product } from "@/types/catalog";
 import { PRODUCTS } from "@/data/products";
 import { mapProductRow, type ProductRow } from "@/lib/catalog-shared";
-import { createClient } from "@/lib/supabase/client";
+import { createOptionalClient } from "@/lib/supabase/client";
 
 const CatalogContext = createContext<Product[]>(PRODUCTS);
 const CatalogLoadingContext = createContext(true);
@@ -12,10 +12,19 @@ const CatalogLoadingContext = createContext(true);
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [loading, setLoading] = useState(true);
-  const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
     let active = true;
+    const supabase = createOptionalClient();
+    if (!supabase) {
+      Promise.resolve().then(() => {
+        if (active) setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+
     const load = async () => {
       try {
         const { data, error } = await supabase
@@ -34,8 +43,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       }
     };
     void load();
-    return () => { active = false; };
-  }, [supabase]);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <CatalogLoadingContext.Provider value={loading}>
