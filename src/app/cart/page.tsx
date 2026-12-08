@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { formatINR } from "@/lib/format";
+import { AnimatedPrice } from "@/components/AnimatedPrice";
 import {
   WHATSAPP_CONFIG,
   buildWhatsAppUrl,
@@ -166,7 +167,7 @@ export default function CartPage() {
 
                       <div className="text-right min-w-[92px]">
                         <span className="font-[family-name:var(--font-space-grotesk)] text-base font-bold">
-                          {formatINR(item.price * item.quantity)}
+                          <AnimatedPrice amount={item.price * item.quantity} />
                         </span>
                       </div>
 
@@ -203,7 +204,7 @@ export default function CartPage() {
                 <div className="flex items-center justify-between text-[#929292]">
                   <span>Estimated Subtotal</span>
                   <span className="font-[family-name:var(--font-space-grotesk)] text-2xl font-bold text-white">
-                    {formatINR(subtotal)}
+                    <AnimatedPrice amount={subtotal} />
                   </span>
                 </div>
               </div>

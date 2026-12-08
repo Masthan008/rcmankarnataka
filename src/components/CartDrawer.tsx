@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Minus, Plus, ShoppingBag, Trash2, X, MessageCircle, ArrowRight } from "lucide-react";
 import { useCart } from "@/context/CartContext";
-import { formatINR } from "@/lib/format";
+import { AnimatedPrice } from "@/components/AnimatedPrice";
 import {
   buildWhatsAppUrl,
   formatCartOrderWhatsAppMessage,
@@ -161,7 +161,7 @@ export function CartDrawer() {
                           </div>
 
                           <span className="font-[family-name:var(--font-ibm-plex-mono)] text-sm font-semibold">
-                            {formatINR(item.price * item.quantity)}
+                            <AnimatedPrice amount={item.price * item.quantity} />
                           </span>
                         </div>
                       </div>
@@ -179,7 +179,7 @@ export function CartDrawer() {
                     Estimated Subtotal
                   </span>
                   <span className="font-[family-name:var(--font-space-grotesk)] text-xl font-bold">
-                    {formatINR(subtotal)}
+                    <AnimatedPrice amount={subtotal} />
                   </span>
                 </div>
                 <p className="font-[family-name:var(--font-ibm-plex-mono)] text-[10px] text-[#929292] leading-relaxed">
