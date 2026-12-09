@@ -17,6 +17,8 @@ export type ProductRow = {
   is_new_arrival: boolean;
   is_sample_listing: boolean;
   images: string[];
+  image_fit?: "cover" | "contain";
+  image_position?: "center" | "top" | "bottom" | "left" | "right";
   video_url: string | null;
   description: string;
   highlights: string[];
@@ -80,6 +82,8 @@ export function mapProductRow(row: ProductRow): Product {
     isNewArrival: row.is_new_arrival,
     isSampleListing: false,
     images: row.images ?? [],
+    imageFit: row.image_fit ?? "cover",
+    imagePosition: row.image_position ?? "center",
     ...(row.video_url ? { video: row.video_url } : {}),
     description: row.description,
     highlights: row.highlights ?? [],

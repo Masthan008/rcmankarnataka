@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowUpRight, MessageCircle } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { InstagramIcon } from "@/components/icons/InstagramIcon";
 import { BRAND_CONFIG } from "@/config/brand";
 import {
@@ -42,7 +43,7 @@ export function Footer() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 bg-[#E52B20] hover:bg-[#c92218] text-white px-4 py-2.5 text-xs font-[family-name:var(--font-space-grotesk)] font-semibold uppercase tracking-[0.14em] transition-colors"
               >
-                <MessageCircle className="w-4 h-4" />
+                <WhatsAppIcon className="w-4 h-4" />
                 <span>WhatsApp Enquiry</span>
               </a>
               <a

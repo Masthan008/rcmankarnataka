@@ -57,7 +57,7 @@ export function ManagedCollectionClient({ slug }: { slug: string }) {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {directChildren.map((child) => (
                 <Link key={child.slug} href={`/collections/${child.slug}`} className="group relative flex min-h-48 items-end overflow-hidden bg-[#111111] text-white">
-                  {child.imageUrl && <Image src={child.imageUrl} alt={child.name} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover transition-transform duration-700 group-hover:scale-105" />}
+                  {child.imageUrl && <Image src={child.imageUrl} alt={child.name} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover transition-transform duration-700 group-hover:scale-105" style={{ objectFit: child.imageFit, objectPosition: child.imagePosition }} />}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 to-black/5" />
                   <div className="relative z-10 flex w-full items-end justify-between gap-4 p-5"><span><span className="block text-[9px] uppercase tracking-widest text-[#FF8500]">{child.nodeType}</span><span className="mt-1 block font-[family-name:var(--font-bebas-neue)] text-3xl uppercase">{child.name}</span></span><ArrowRight className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-1" /></div>
                 </Link>

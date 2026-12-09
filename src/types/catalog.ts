@@ -31,6 +31,8 @@ export interface Product {
   isNewArrival?: boolean;
   isSampleListing: boolean;
   images: string[];
+  imageFit?: "cover" | "contain";
+  imagePosition?: "center" | "top" | "bottom" | "left" | "right";
   video?: string;
   description: string;
   highlights: string[];
@@ -44,6 +46,8 @@ export interface Offer {
   title: string;
   subtitle: string;
   imageUrl: string;
+  imageFit?: "cover" | "contain";
+  imagePosition?: "center" | "top" | "bottom" | "left" | "right";
   productIds: string[];
   isActive: boolean;
   sortOrder: number;
@@ -59,6 +63,8 @@ export interface CatalogCategory {
   nodeType: "category" | "collection" | "subcollection";
   description: string;
   imageUrl: string;
+  imageFit?: "cover" | "contain";
+  imagePosition?: "center" | "top" | "bottom" | "left" | "right";
   isActive: boolean;
   sortOrder: number;
 }
@@ -72,6 +78,8 @@ export interface Category {
   editorialIntro: string;
   heroImage: string;
   cardImage: string;
+  imageFit?: "cover" | "contain";
+  imagePosition?: "center" | "top" | "bottom" | "left" | "right";
   accentLabel: string;
   terrainFocus: string;
   layoutVariant:
@@ -92,6 +100,8 @@ export interface CartItem {
   categoryLabel: string;
   price: number;
   image: string;
+  imageFit?: "cover" | "contain";
+  imagePosition?: "center" | "top" | "bottom" | "left" | "right";
   quantity: number;
   offerSlug?: string;
   offerBundlePrice?: number;

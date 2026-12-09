@@ -4,7 +4,8 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Minus, Plus, ShoppingBag, Trash2, X, MessageCircle, ArrowRight } from "lucide-react";
+import { Minus, Plus, ShoppingBag, Trash2, X, ArrowRight } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { useCart } from "@/context/CartContext";
 import { AnimatedPrice } from "@/components/AnimatedPrice";
 import {
@@ -110,6 +111,7 @@ export function CartDrawer() {
                           alt={item.name}
                           fill
                           className="object-cover"
+                          style={{ objectFit: item.imageFit ?? "cover", objectPosition: item.imagePosition ?? "center" }}
                           sizes="96px"
                         />
                       </Link>
@@ -200,7 +202,7 @@ export function CartDrawer() {
                   rel="noopener noreferrer"
                   className="w-full py-3.5 px-5 bg-[#E52B20] hover:bg-[#c92218] text-white font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.16em] flex items-center justify-center gap-2 transition-colors"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <WhatsAppIcon className="w-4 h-4" />
                   <span>Order Through WhatsApp</span>
                 </a>
 

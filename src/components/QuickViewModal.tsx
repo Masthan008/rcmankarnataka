@@ -4,7 +4,8 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, MessageCircle, Play, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, Play, ShoppingBag, X } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import type { Product } from "@/types/catalog";
 import { formatINR } from "@/lib/format";
 import { getProductTagLabel, isProductSoldOut } from "@/lib/catalog-shared";
@@ -77,6 +78,7 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
                   alt={product.name}
                   fill
                   className="object-cover"
+                  style={{ objectFit: product.imageFit ?? "cover", objectPosition: product.imagePosition ?? "center" }}
                   sizes="(max-width: 768px) 100vw, 400px"
                 />
               )}
@@ -200,7 +202,7 @@ export function QuickViewModal({ product, onClose }: QuickViewModalProps) {
                     rel="noopener noreferrer"
                     className="py-2.5 px-3 border border-[#111111]/20 hover:border-[#E52B20] hover:text-[#E52B20] font-[family-name:var(--font-space-grotesk)] text-[11px] font-semibold uppercase tracking-[0.12em] flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <MessageCircle className="w-3.5 h-3.5" />
+                    <WhatsAppIcon className="w-3.5 h-3.5" />
                     <span>WhatsApp</span>
                   </a>
                   <Link

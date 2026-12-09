@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { MessageCircle } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import {
   buildWhatsAppUrl,
   formatGeneralWhatsAppMessage,
@@ -26,7 +26,7 @@ export function WhatsAppFab() {
         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FF8500] opacity-75" />
         <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#FF8500]" />
       </span>
-      <MessageCircle className="w-4 h-4 shrink-0" />
+      <WhatsAppIcon className="w-4 h-4 shrink-0" />
       <span className="hidden sm:inline font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.14em]">
         WhatsApp Enquiry
       </span>

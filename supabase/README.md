@@ -2,7 +2,7 @@
 
 ## 1. Apply the catalogue schema
 
-In Supabase Dashboard → SQL Editor, run `migrations/202612080001_admin_catalog.sql`, then `migrations/202612090001_offers.sql`, then `migrations/202612090002_taxonomy_and_bundle_offers.sql`, and then `seed.sql`. These migrations add managed offers, a category → collection → subcollection hierarchy, and fixed-price bundles. The seed adds the current local catalogue and can be run again safely; rows with matching slugs are left unchanged.
+In Supabase Dashboard → SQL Editor, run `migrations/202612080001_admin_catalog.sql`, then `migrations/202612090001_offers.sql`, `migrations/202612090002_taxonomy_and_bundle_offers.sql`, and `migrations/202612090003_image_adjustments.sql`, then `seed.sql`. These migrations add managed offers, a category → collection → subcollection hierarchy, fixed-price bundles, and admin image fit/focus controls. The seed adds the current local catalogue and can be run again safely; rows with matching slugs are left unchanged.
 
 ## 2. Create the owner account
 

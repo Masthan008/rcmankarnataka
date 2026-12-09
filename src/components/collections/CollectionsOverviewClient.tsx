@@ -45,7 +45,7 @@ export function CollectionsOverviewClient() {
               return (
                 <article key={category.slug} className="group overflow-hidden border border-black/10 bg-white">
                   <Link href={`/collections/${category.slug}`} className="relative block aspect-[16/9] overflow-hidden bg-[#111111]">
-                    <Image src={image} alt={category.name} fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover transition-transform duration-700 group-hover:scale-105" />
+                    <Image src={image} alt={category.name} fill sizes="(max-width: 768px) 100vw, 50vw" className="object-cover transition-transform duration-700 group-hover:scale-105" style={{ objectFit: category.imageFit, objectPosition: category.imagePosition }} />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
                     <span className="absolute bottom-4 left-5 right-5 flex items-end justify-between text-white">
                       <span className="font-[family-name:var(--font-bebas-neue)] text-4xl uppercase sm:text-5xl">{category.name}</span>

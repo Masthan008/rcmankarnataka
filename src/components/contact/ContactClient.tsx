@@ -6,9 +6,9 @@ import {
   CheckCircle2,
   Mail,
   MapPin,
-  MessageCircle,
   Phone,
 } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { InstagramIcon } from "@/components/icons/InstagramIcon";
 import { BRAND_CONFIG } from "@/config/brand";
 import {
@@ -114,7 +114,7 @@ export function ContactClient() {
                 rel="noopener noreferrer"
                 className="mt-6 w-full py-3.5 px-5 bg-[#E52B20] hover:bg-[#FF8500] text-white font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <MessageCircle className="w-4 h-4" />
+                <WhatsAppIcon className="w-4 h-4" />
                 <span>Open WhatsApp Chat</span>
               </a>
               <p className="mt-3 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] text-[#929292]">
@@ -213,7 +213,7 @@ export function ContactClient() {
                     rel="noopener noreferrer"
                     className="bg-[#E52B20] hover:bg-[#FF8500] text-white px-6 py-3.5 font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.14em] inline-flex items-center gap-2 transition-colors"
                   >
-                    <MessageCircle className="w-4 h-4" />
+                    <WhatsAppIcon className="w-4 h-4" />
                     <span>Send This Enquiry via WhatsApp</span>
                   </a>
                   <button
@@ -371,7 +371,7 @@ export function ContactClient() {
                     rel="noopener noreferrer"
                     className="border border-[#E52B20] text-[#E52B20] hover:bg-[#E52B20] hover:text-white px-6 py-4 font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center gap-2 transition-colors"
                   >
-                    <MessageCircle className="w-4 h-4" />
+                    <WhatsAppIcon className="w-4 h-4" />
                     <span>Send via WhatsApp Instead</span>
                   </a>
                 </div>

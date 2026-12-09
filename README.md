@@ -75,9 +75,10 @@ Open [http://localhost:3000](http://localhost:3000). The admin sign-in is at [ht
 1. In the Supabase SQL Editor, run [`supabase/migrations/202612080001_admin_catalog.sql`](supabase/migrations/202612080001_admin_catalog.sql).
 2. Run [`supabase/migrations/202612090001_offers.sql`](supabase/migrations/202612090001_offers.sql) to add offer banner support.
 3. Run [`supabase/migrations/202612090002_taxonomy_and_bundle_offers.sql`](supabase/migrations/202612090002_taxonomy_and_bundle_offers.sql) to add hierarchical collections and fixed-price bundles.
-4. Run [`supabase/seed.sql`](supabase/seed.sql) to load the sample catalogue.
-5. In **Authentication → Users**, create and confirm the owner account. Set its email to match `ADMIN_EMAIL` in `.env.local`, and set the initial password in Supabase Auth.
-6. Run [`supabase/grant-admin-rcmankarnataka.sql`](supabase/grant-admin-rcmankarnataka.sql) to add that account to the admin allowlist.
+4. Run [`supabase/migrations/202612090003_image_adjustments.sql`](supabase/migrations/202612090003_image_adjustments.sql) to add image fit and focus position controls for product, category, and offer imagery.
+5. Run [`supabase/seed.sql`](supabase/seed.sql) to load the sample catalogue.
+6. In **Authentication → Users**, create and confirm the owner account. Set its email to match `ADMIN_EMAIL` in `.env.local`, and set the initial password in Supabase Auth.
+7. Run [`supabase/grant-admin-rcmankarnataka.sql`](supabase/grant-admin-rcmankarnataka.sql) to add that account to the admin allowlist.
 
 The grant SQL is specific to the configured owner email. Review it before using it with a different account. The password is not stored in this repository or in an environment file.
 
@@ -106,6 +107,7 @@ The admin accepts product images and video files. It requests a short-lived sign
 - `supabase/migrations/202612080001_admin_catalog.sql` creates catalogue tables, the admin allowlist, and Row Level Security policies.
 - `supabase/migrations/202612090001_offers.sql` creates offer banners and access policies for offer pages.
 - `supabase/migrations/202612090002_taxonomy_and_bundle_offers.sql` adds category/collection nesting and fixed-price bundle settings.
+- `supabase/migrations/202612090003_image_adjustments.sql` adds admin-controlled image fit and focus position for products, categories, and offers.
 - `supabase/seed.sql` inserts the current local sample products. Existing slugs are left unchanged when the seed is rerun.
 - `scripts/generate-catalog-seed.mjs` regenerates the seed from `src/data/products.ts`.
 - `supabase/grant-admin-rcmankarnataka.sql` grants admin access to the configured owner account.

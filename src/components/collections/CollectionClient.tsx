@@ -33,6 +33,8 @@ export function CollectionClient({
     editorialIntro: managedCategory?.description || initialCategory.editorialIntro,
     heroImage: managedCategory?.imageUrl || initialCategory.heroImage,
     cardImage: managedCategory?.imageUrl || initialCategory.cardImage,
+    imageFit: managedCategory?.imageFit ?? initialCategory.imageFit,
+    imagePosition: managedCategory?.imagePosition ?? initialCategory.imagePosition,
   };
   const sourceProducts = catalogProducts.length ? catalogProducts : products;
   const [sortBy, setSortBy] = useState<SortOption>("featured");
@@ -116,6 +118,7 @@ export function CollectionClient({
                   fill
                   priority
                   className="object-cover"
+                  style={{ objectFit: category.imageFit ?? "cover", objectPosition: category.imagePosition ?? "center" }}
                   sizes="(max-width: 1024px) 100vw, 60vw"
                 />
               </div>
@@ -132,6 +135,7 @@ export function CollectionClient({
               fill
               priority
               className="object-cover opacity-80"
+              style={{ objectFit: category.imageFit ?? "cover", objectPosition: category.imagePosition ?? "center" }}
               sizes="100vw"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-[#080808]/45 to-transparent" />

@@ -132,6 +132,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             categoryLabel: product.categoryLabel,
             price: product.price,
             image: product.images[0] ?? "/images/products/titan-monster-truck.jpg",
+            imageFit: product.imageFit,
+            imagePosition: product.imagePosition,
             quantity: Math.min(quantity, 20),
           },
         ];
@@ -162,6 +164,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         price: offer.bundlePrice,
         quantity: products.length,
         image: offer.imageUrl,
+        imageFit: offer.imageFit,
+        imagePosition: offer.imagePosition,
         offerSlug: offer.slug,
         offerBundlePrice: offer.bundlePrice,
         includedProducts: products.map((product) => product.name),

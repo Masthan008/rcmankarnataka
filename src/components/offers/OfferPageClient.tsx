@@ -60,7 +60,7 @@ export function OfferPageClient({ slug }: { slug: string }) {
   return (
     <main className="min-h-screen bg-[#F5F2EC] pt-20 text-[#111111]">
       <section className="relative flex min-h-[52vh] items-end overflow-hidden bg-[#080808] text-white sm:min-h-[62vh]">
-        <Image src={offer.imageUrl} alt={offer.title} fill priority sizes="100vw" className="object-cover" />
+        <Image src={offer.imageUrl} alt={offer.title} fill priority sizes="100vw" className="object-cover" style={{ objectFit: offer.imageFit, objectPosition: offer.imagePosition }} />
         <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/45 to-black/15" />
         <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 pb-10 pt-24 sm:px-8 sm:pb-14 lg:px-12">
           <Link href="/" className="mb-8 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-white/80 hover:text-[#FF8500]">

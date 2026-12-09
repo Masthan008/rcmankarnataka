@@ -7,13 +7,13 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   Check,
-  MessageCircle,
   Minus,
   Plus,
   ShoppingBag,
   ZoomIn,
   Play,
 } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import type { Product } from "@/types/catalog";
 import { formatINR } from "@/lib/format";
 import { getProductTagLabel, isProductSoldOut } from "@/lib/catalog-shared";
@@ -176,6 +176,8 @@ export function ProductDetailClient({
                 priority
                 className="object-cover transition-transform duration-200 ease-out"
                 style={{
+                  objectFit: product.imageFit ?? "cover",
+                  objectPosition: product.imagePosition ?? "center",
                   transform: isZoomed ? "scale(1.65)" : "scale(1)",
                   transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
                 }}
@@ -366,7 +368,7 @@ export function ProductDetailClient({
                 rel="noopener noreferrer"
                 className="w-full py-4 px-6 border-2 border-[#E52B20] text-[#E52B20] hover:bg-[#E52B20] hover:text-white font-[family-name:var(--font-space-grotesk)] text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <MessageCircle className="w-4 h-4" />
+                <WhatsAppIcon className="w-4 h-4" />
                 <span>WhatsApp Enquiry</span>
               </a>
 

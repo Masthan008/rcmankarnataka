@@ -27,6 +27,8 @@ type Category = {
   node_type: "category" | "collection" | "subcollection";
   description: string;
   image_url: string;
+  image_fit: "cover" | "contain";
+  image_position: "center" | "top" | "bottom" | "left" | "right";
   is_active: boolean;
   sort_order: number;
 };
@@ -64,6 +66,8 @@ type ProductRow = {
   is_published: boolean;
   images: string[];
   image_public_ids: string[];
+  image_fit: "cover" | "contain";
+  image_position: "center" | "top" | "bottom" | "left" | "right";
   video_url: string | null;
   video_public_id: string | null;
   description: string;
@@ -86,6 +90,8 @@ type OfferRow = {
   subtitle: string;
   image_url: string;
   image_public_id: string;
+  image_fit: "cover" | "contain";
+  image_position: "center" | "top" | "bottom" | "left" | "right";
   product_ids: string[];
   is_active: boolean;
   sort_order: number;
@@ -177,6 +183,8 @@ function newProduct(categorySlug: string): ProductForm {
     is_published: true,
     images: [],
     image_public_ids: [],
+    image_fit: "cover",
+    image_position: "center",
     video_url: null,
     video_public_id: null,
     description: "",
@@ -824,6 +832,8 @@ export function AdminConsole() {
       subtitle: "",
       image_url: "",
       image_public_id: "",
+      image_fit: "cover",
+      image_position: "center",
       product_ids: [],
       is_active: true,
       sort_order: offers.length,
@@ -965,6 +975,8 @@ export function AdminConsole() {
       node_type: "category",
       description: "",
       image_url: "",
+      image_fit: "cover",
+      image_position: "center",
       is_active: true,
       sort_order: categories.length,
     });
@@ -1046,6 +1058,8 @@ export function AdminConsole() {
       node_type: categoryForm.node_type,
       description: categoryForm.description.trim(),
       image_url: categoryForm.image_url,
+      image_fit: categoryForm.image_fit,
+      image_position: categoryForm.image_position,
       is_active: categoryForm.is_active,
       sort_order: Number(categoryForm.sort_order) || 0,
     };
@@ -1278,7 +1292,8 @@ export function AdminConsole() {
                     <img
                       src={coverImage}
                       alt={form.name ? `${form.name} main cover` : "Main cover image"}
-                      className="h-full w-full object-cover"
+                      className="h-full w-full"
+                      style={{ objectFit: form.image_fit, objectPosition: form.image_position }}
                     />
                   ) : (
                     <div className="grid h-full place-items-center text-center p-4 text-xs text-black/45">
@@ -1291,6 +1306,12 @@ export function AdminConsole() {
                     </span>
                   )}
                 </div>
+                <ImageAdjustControls
+                  fit={form.image_fit}
+                  position={form.image_position}
+                  onFitChange={(value) => updateForm("image_fit", value)}
+                  onPositionChange={(value) => updateForm("image_position", value)}
+                />
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   <label className="inline-flex cursor-pointer items-center gap-1.5 bg-[#111111] px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
                     <ImagePlus className="h-3.5 w-3.5" />
@@ -1962,12 +1983,18 @@ export function AdminConsole() {
                 <div>
                   <p className="mb-2 text-[10px] uppercase tracking-wider text-black/55">Card image</p>
                   <div className="relative aspect-[16/5] overflow-hidden border border-black/15 bg-[#ECE8DF]">
-                    {categoryForm.image_url ? <img src={categoryForm.image_url} alt="Category preview" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-xs uppercase tracking-wider text-black/40">Optional image</div>}
+                    {categoryForm.image_url ? <img src={categoryForm.image_url} alt="Category preview" className="h-full w-full" style={{ objectFit: categoryForm.image_fit, objectPosition: categoryForm.image_position }} /> : <div className="grid h-full place-items-center text-xs uppercase tracking-wider text-black/40">Optional image</div>}
                   </div>
                   <label className="mt-2 inline-flex cursor-pointer items-center gap-2 bg-[#111111] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
                     <ImagePlus className="h-4 w-4" /> {categoryImageBusy ? "Uploading…" : "Upload image"}
                     <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" disabled={categoryImageBusy || categoryBusy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadCategoryImage(file); }} />
                   </label>
+                  <ImageAdjustControls
+                    fit={categoryForm.image_fit}
+                    position={categoryForm.image_position}
+                    onFitChange={(value) => setCategoryForm((current) => current ? { ...current, image_fit: value } : current)}
+                    onPositionChange={(value) => setCategoryForm((current) => current ? { ...current, image_position: value } : current)}
+                  />
                 </div>
               </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
@@ -2092,7 +2119,7 @@ export function AdminConsole() {
                     <p className="mb-2 text-[10px] uppercase tracking-wider text-black/55">Offer banner image</p>
                     <div className="relative aspect-[16/8] overflow-hidden border border-black/15 bg-[#ECE8DF]">
                       {offerForm.image_url ? (
-                        <img src={offerForm.image_url} alt="Offer banner preview" className="h-full w-full object-cover" />
+                        <img src={offerForm.image_url} alt="Offer banner preview" className="h-full w-full" style={{ objectFit: offerForm.image_fit, objectPosition: offerForm.image_position }} />
                       ) : (
                         <div className="grid h-full place-items-center text-xs uppercase tracking-wider text-black/40">Upload a banner image</div>
                       )}
@@ -2112,6 +2139,12 @@ export function AdminConsole() {
                         }}
                       />
                     </label>
+                    <ImageAdjustControls
+                      fit={offerForm.image_fit}
+                      position={offerForm.image_position}
+                      onFitChange={(value) => setOfferForm((current) => current ? { ...current, image_fit: value } : current)}
+                      onPositionChange={(value) => setOfferForm((current) => current ? { ...current, image_position: value } : current)}
+                    />
                   </div>
 
                   <fieldset className="border border-black/10 bg-white p-3">
@@ -2183,6 +2216,8 @@ export function AdminConsole() {
                           subtitle: offer.subtitle,
                           image_url: offer.image_url,
                           image_public_id: offer.image_public_id,
+                          image_fit: offer.image_fit ?? "cover",
+                          image_position: offer.image_position ?? "center",
                           product_ids: offer.product_ids ?? [],
                           is_active: offer.is_active,
                           sort_order: offer.sort_order,
@@ -2242,6 +2277,40 @@ function Field({
         className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
       />
     </label>
+  );
+}
+
+function ImageAdjustControls({
+  fit,
+  position,
+  onFitChange,
+  onPositionChange,
+}: {
+  fit: "cover" | "contain";
+  position: "center" | "top" | "bottom" | "left" | "right";
+  onFitChange: (value: "cover" | "contain") => void;
+  onPositionChange: (value: "center" | "top" | "bottom" | "left" | "right") => void;
+}) {
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-2">
+      <label className="block text-[9px] font-semibold uppercase tracking-wider text-black/50">
+        Image fit
+        <select value={fit} onChange={(event) => onFitChange(event.target.value as "cover" | "contain")} className="mt-1 w-full border border-black/15 bg-white px-2.5 py-2 text-xs font-normal normal-case text-black outline-none focus:border-[#E52B20]">
+          <option value="cover">Fill frame</option>
+          <option value="contain">Show full image</option>
+        </select>
+      </label>
+      <label className="block text-[9px] font-semibold uppercase tracking-wider text-black/50">
+        Focus position
+        <select value={position} onChange={(event) => onPositionChange(event.target.value as "center" | "top" | "bottom" | "left" | "right")} className="mt-1 w-full border border-black/15 bg-white px-2.5 py-2 text-xs font-normal normal-case text-black outline-none focus:border-[#E52B20]">
+          <option value="center">Center</option>
+          <option value="top">Top</option>
+          <option value="bottom">Bottom</option>
+          <option value="left">Left</option>
+          <option value="right">Right</option>
+        </select>
+      </label>
+    </div>
   );
 }
 

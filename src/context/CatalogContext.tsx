@@ -40,13 +40,13 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           .order("created_at", { ascending: false }),
           supabase
             .from("offers")
-            .select("id, slug, title, subtitle, image_url, product_ids, is_active, sort_order, offer_kind, required_quantity, bundle_price")
+            .select("id, slug, title, subtitle, image_url, image_fit, image_position, product_ids, is_active, sort_order, offer_kind, required_quantity, bundle_price")
             .eq("is_active", true)
             .order("sort_order", { ascending: true })
             .order("updated_at", { ascending: false }),
           supabase
             .from("categories")
-            .select("slug, name, parent_slug, node_type, description, image_url, is_active, sort_order")
+            .select("slug, name, parent_slug, node_type, description, image_url, image_fit, image_position, is_active, sort_order")
             .eq("is_active", true)
             .order("sort_order", { ascending: true })
             .order("name", { ascending: true }),
@@ -67,6 +67,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
             title: String(row.title),
             subtitle: String(row.subtitle ?? ""),
             imageUrl: String(row.image_url),
+            imageFit: row.image_fit === "contain" ? "contain" : "cover",
+            imagePosition: (row.image_position ?? "center") as Offer["imagePosition"],
             productIds: Array.isArray(row.product_ids) ? row.product_ids.map(String) : [],
             isActive: Boolean(row.is_active),
             sortOrder: Number(row.sort_order ?? 0),
@@ -83,6 +85,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
             nodeType: row.node_type as CatalogCategory["nodeType"],
             description: String(row.description ?? ""),
             imageUrl: String(row.image_url ?? ""),
+            imageFit: row.image_fit === "contain" ? "contain" : "cover",
+            imagePosition: (row.image_position ?? "center") as CatalogCategory["imagePosition"],
             isActive: Boolean(row.is_active),
             sortOrder: Number(row.sort_order ?? 0),
           })));
