@@ -20,7 +20,7 @@ import { BRAND_CONFIG } from "@/config/brand";
 import type { Product } from "@/types/catalog";
 import { ProductCard } from "@/components/ProductCard";
 import { QuickViewModal } from "@/components/QuickViewModal";
-import { useCatalogOffers, useCatalogProducts } from "@/context/CatalogContext";
+import { useCatalogCategories, useCatalogOffers, useCatalogProducts } from "@/context/CatalogContext";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -107,6 +107,19 @@ export function HomeClient() {
 
   const products = useCatalogProducts();
   const offers = useCatalogOffers();
+  const managedCategories = useCatalogCategories();
+  const homepageCategories = managedCategories.length
+    ? managedCategories.filter((item) => item.nodeType === "category").map((item) => {
+        const legacy = CATEGORIES.find((category) => category.slug === item.slug);
+        return {
+          slug: item.slug,
+          name: item.name,
+          cardImage: item.imageUrl || legacy?.cardImage || "/images/editorial/banner.jpg",
+          accentLabel: legacy?.accentLabel || "RC Man Collection",
+          description: item.description || legacy?.editorialIntro || `Explore ${item.name}.`,
+        };
+      })
+    : CATEGORIES;
   const featuredProducts = products.filter((p) => p.isFeatured).slice(0, 8);
   const bestsellerProducts = products.filter((p) => p.isBestseller);
   const newArrivalProducts = products.filter((p) => p.isNewArrival).slice(0, 8);
@@ -409,7 +422,7 @@ export function HomeClient() {
           <div className="reveal-block flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
             <div>
               <span className="font-[family-name:var(--font-ibm-plex-mono)] text-[11px] uppercase tracking-[0.2em] text-[#E52B20] block mb-3">
-                08 Driving &amp; Play Categories
+                {homepageCategories.length.toString().padStart(2, "0")} Driving &amp; Play Categories
               </span>
               <h2 className="text-reveal font-[family-name:var(--font-space-grotesk)] text-3xl sm:text-5xl font-bold tracking-tight uppercase">
                 Shop By Category
@@ -422,7 +435,7 @@ export function HomeClient() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {CATEGORIES.map((category) => (
+            {homepageCategories.map((category) => (
               <Link
                 key={category.slug}
                 href={`/collections/${category.slug}`}

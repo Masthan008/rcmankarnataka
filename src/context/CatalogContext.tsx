@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { Offer, Product } from "@/types/catalog";
+import type { CatalogCategory, Offer, Product } from "@/types/catalog";
 import { PRODUCTS } from "@/data/products";
 import { mapProductRow, type ProductRow } from "@/lib/catalog-shared";
 import { createOptionalClient } from "@/lib/supabase/client";
@@ -9,11 +9,13 @@ import { createOptionalClient } from "@/lib/supabase/client";
 const CatalogContext = createContext<Product[]>(PRODUCTS);
 const CatalogLoadingContext = createContext(true);
 const OffersContext = createContext<Offer[]>([]);
+const CategoriesContext = createContext<CatalogCategory[]>([]);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [loading, setLoading] = useState(true);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [categories, setCategories] = useState<CatalogCategory[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -29,7 +31,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
     const load = async () => {
       try {
-        const [productResult, offerResult] = await Promise.all([
+        const [productResult, offerResult, categoryResult] = await Promise.all([
           supabase
           .from("products")
           .select("*")
@@ -38,13 +40,25 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
           .order("created_at", { ascending: false }),
           supabase
             .from("offers")
-            .select("id, slug, title, subtitle, image_url, product_ids, is_active, sort_order")
+            .select("id, slug, title, subtitle, image_url, product_ids, is_active, sort_order, offer_kind, required_quantity, bundle_price")
             .eq("is_active", true)
             .order("sort_order", { ascending: true })
             .order("updated_at", { ascending: false }),
+          supabase
+            .from("categories")
+            .select("slug, name, parent_slug, node_type, description, image_url, is_active, sort_order")
+            .eq("is_active", true)
+            .order("sort_order", { ascending: true })
+            .order("name", { ascending: true }),
         ]);
         if (active && !productResult.error && Array.isArray(productResult.data) && productResult.data.length > 0) {
-          setProducts((productResult.data as ProductRow[]).map(mapProductRow));
+          const categoryNames = new Map(
+            (categoryResult.data ?? []).map((category) => [String(category.slug), String(category.name)])
+          );
+          setProducts((productResult.data as ProductRow[]).map((row) => {
+            const product = mapProductRow(row);
+            return { ...product, categoryLabel: categoryNames.get(row.category_slug) ?? product.categoryLabel };
+          }));
         }
         if (active && !offerResult.error && Array.isArray(offerResult.data)) {
           setOffers(offerResult.data.map((row) => ({
@@ -54,6 +68,21 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
             subtitle: String(row.subtitle ?? ""),
             imageUrl: String(row.image_url),
             productIds: Array.isArray(row.product_ids) ? row.product_ids.map(String) : [],
+            isActive: Boolean(row.is_active),
+            sortOrder: Number(row.sort_order ?? 0),
+            offerKind: row.offer_kind === "fixed_bundle" ? "fixed_bundle" : "showcase",
+            requiredQuantity: Number(row.required_quantity ?? 3),
+            bundlePrice: row.bundle_price == null ? null : Number(row.bundle_price),
+          })));
+        }
+        if (active && !categoryResult.error && Array.isArray(categoryResult.data)) {
+          setCategories(categoryResult.data.map((row) => ({
+            slug: String(row.slug),
+            name: String(row.name),
+            parentSlug: row.parent_slug == null ? null : String(row.parent_slug),
+            nodeType: row.node_type as CatalogCategory["nodeType"],
+            description: String(row.description ?? ""),
+            imageUrl: String(row.image_url ?? ""),
             isActive: Boolean(row.is_active),
             sortOrder: Number(row.sort_order ?? 0),
           })));
@@ -73,7 +102,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   return (
     <CatalogLoadingContext.Provider value={loading}>
       <CatalogContext.Provider value={products}>
-        <OffersContext.Provider value={offers}>{children}</OffersContext.Provider>
+        <CategoriesContext.Provider value={categories}>
+          <OffersContext.Provider value={offers}>{children}</OffersContext.Provider>
+        </CategoriesContext.Provider>
       </CatalogContext.Provider>
     </CatalogLoadingContext.Provider>
   );
@@ -89,4 +120,8 @@ export function useCatalogLoading() {
 
 export function useCatalogOffers() {
   return useContext(OffersContext);
+}
+
+export function useCatalogCategories() {
+  return useContext(CategoriesContext);
 }

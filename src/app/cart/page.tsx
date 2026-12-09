@@ -115,7 +115,7 @@ export default function CartPage() {
                     className="p-5 sm:p-6 flex flex-col sm:flex-row gap-5 sm:items-center"
                   >
                     <Link
-                      href={`/product/${item.slug}`}
+                      href={item.offerSlug ? `/offers/${item.offerSlug}` : `/product/${item.slug}`}
                       className="relative w-full sm:w-36 aspect-[4/3] bg-[#ECE8DF] border border-[#111111]/10 shrink-0 overflow-hidden"
                     >
                       <Image
@@ -132,18 +132,26 @@ export default function CartPage() {
                         {item.categoryLabel}
                       </p>
                       <Link
-                        href={`/product/${item.slug}`}
+                        href={item.offerSlug ? `/offers/${item.offerSlug}` : `/product/${item.slug}`}
                         className="font-[family-name:var(--font-space-grotesk)] text-lg font-bold hover:text-[#E52B20] transition-colors block mt-0.5"
                       >
                         {item.name}
                       </Link>
-                      <p className="font-[family-name:var(--font-ibm-plex-mono)] text-xs text-[#555555] mt-1">
-                        Unit Price: {formatINR(item.price)}
-                      </p>
+                      {item.includedProducts?.length ? (
+                        <p className="mt-1 text-xs leading-relaxed text-[#555555]">
+                          Includes: {item.includedProducts.join(", ")}
+                        </p>
+                      ) : (
+                        <p className="font-[family-name:var(--font-ibm-plex-mono)] text-xs text-[#555555] mt-1">
+                          Unit Price: {formatINR(item.price)}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-5">
-                      <div className="inline-flex items-center border border-[#111111]/20 bg-[#F5F2EC]">
+                      {item.offerBundlePrice != null ? (
+                        <span className="px-2 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase text-[#555555]">{item.quantity} items</span>
+                      ) : <div className="inline-flex items-center border border-[#111111]/20 bg-[#F5F2EC]">
                         <button
                           type="button"
                           onClick={() => decreaseQuantity(item.productId)}
@@ -163,11 +171,11 @@ export default function CartPage() {
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
-                      </div>
+                      </div>}
 
                       <div className="text-right min-w-[92px]">
                         <span className="font-[family-name:var(--font-space-grotesk)] text-base font-bold">
-                          <AnimatedPrice amount={item.price * item.quantity} />
+                          <AnimatedPrice amount={item.offerBundlePrice ?? item.price * item.quantity} />
                         </span>
                       </div>
 

@@ -8,7 +8,7 @@ import type { Category, Product } from "@/types/catalog";
 import { CATEGORIES } from "@/data/categories";
 import { ProductCard } from "@/components/ProductCard";
 import { QuickViewModal } from "@/components/QuickViewModal";
-import { useCatalogProducts } from "@/context/CatalogContext";
+import { useCatalogCategories, useCatalogProducts } from "@/context/CatalogContext";
 
 interface CollectionClientProps {
   category: Category;
@@ -19,10 +19,21 @@ type SortOption = "featured" | "price-asc" | "price-desc" | "name-asc";
 type AvailabilityFilter = "all" | "sample-available" | "sample-unavailable";
 
 export function CollectionClient({
-  category,
+  category: initialCategory,
   products,
 }: CollectionClientProps) {
   const catalogProducts = useCatalogProducts();
+  const catalogCategories = useCatalogCategories();
+  const managedCategory = catalogCategories.find((item) => item.slug === initialCategory.slug);
+  const category: Category = {
+    ...initialCategory,
+    name: managedCategory?.name ?? initialCategory.name,
+    shortTitle: managedCategory?.name ?? initialCategory.shortTitle,
+    description: managedCategory?.description || initialCategory.description,
+    editorialIntro: managedCategory?.description || initialCategory.editorialIntro,
+    heroImage: managedCategory?.imageUrl || initialCategory.heroImage,
+    cardImage: managedCategory?.imageUrl || initialCategory.cardImage,
+  };
   const sourceProducts = catalogProducts.length ? catalogProducts : products;
   const [sortBy, setSortBy] = useState<SortOption>("featured");
   const [availability, setAvailability] = useState<AvailabilityFilter>("all");
@@ -31,7 +42,18 @@ export function CollectionClient({
   );
 
   const visibleProducts = useMemo(() => {
-    const filtered = sourceProducts.filter((p) => p.category === category.slug).filter((p) => {
+    const includedSlugs = new Set([category.slug]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const item of catalogCategories) {
+        if (item.parentSlug && includedSlugs.has(item.parentSlug) && !includedSlugs.has(item.slug)) {
+          includedSlugs.add(item.slug);
+          changed = true;
+        }
+      }
+    }
+    const filtered = sourceProducts.filter((p) => includedSlugs.has(p.category)).filter((p) => {
       if (availability !== "all" && p.availability !== availability) {
         return false;
       }
@@ -51,7 +73,17 @@ export function CollectionClient({
           return Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured));
       }
     });
-  }, [sourceProducts, category.slug, sortBy, availability]);
+  }, [sourceProducts, catalogCategories, category.slug, sortBy, availability]);
+
+  const childCollections = catalogCategories.filter((item) => item.parentSlug === category.slug);
+
+  if (catalogCategories.length > 0 && !managedCategory) {
+    return (
+      <div className="grid min-h-[65vh] place-items-center bg-[#F5F2EC] px-4 pt-20 text-center">
+        <div><h1 className="font-[family-name:var(--font-bebas-neue)] text-5xl uppercase">Collection unavailable</h1><Link href="/collections" className="mt-4 inline-flex text-xs font-semibold uppercase tracking-widest text-[#E52B20]">Browse collections</Link></div>
+      </div>
+    );
+  }
 
   const otherCategories = CATEGORIES.filter((c) => c.slug !== category.slug);
 
@@ -352,6 +384,21 @@ export function CollectionClient({
       </div>
 
       {renderHero()}
+
+      {childCollections.length > 0 && (
+        <section className="border-b border-black/10 bg-white">
+          <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 lg:px-12">
+            <h2 className="mb-4 font-[family-name:var(--font-space-grotesk)] text-lg font-bold uppercase">Explore collections</h2>
+            <div className="flex flex-wrap gap-2">
+              {childCollections.map((child) => (
+                <Link key={child.slug} href={`/collections/${child.slug}`} className="inline-flex items-center gap-2 border border-black/15 px-4 py-3 text-xs font-semibold uppercase tracking-wider hover:border-[#E52B20] hover:text-[#E52B20]">
+                  {child.name}<ArrowRight className="h-4 w-4" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Controls & Collection Grid */}
       <section className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-12 sm:py-16">

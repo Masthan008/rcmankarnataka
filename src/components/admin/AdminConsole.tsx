@@ -20,7 +20,17 @@ import {
 import Link from "next/link";
 import { createOptionalClient } from "@/lib/supabase/client";
 
-type Category = { slug: string; name: string };
+type Category = {
+  slug: string;
+  name: string;
+  parent_slug: string | null;
+  node_type: "category" | "collection" | "subcollection";
+  description: string;
+  image_url: string;
+  is_active: boolean;
+  sort_order: number;
+};
+type CategoryForm = Omit<Category, "slug"> & { slug: string; editingSlug?: string };
 type ProductTag = "none" | "featured" | "bestseller" | "new_arrival";
 
 type SpecsFields = {
@@ -79,6 +89,9 @@ type OfferRow = {
   product_ids: string[];
   is_active: boolean;
   sort_order: number;
+  offer_kind: "showcase" | "fixed_bundle";
+  required_quantity: number;
+  bundle_price: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -305,6 +318,9 @@ export function AdminConsole() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
+  const [categoryForm, setCategoryForm] = useState<CategoryForm | null>(null);
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const [categoryImageBusy, setCategoryImageBusy] = useState(false);
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [offers, setOffers] = useState<OfferRow[]>([]);
   const [offerForm, setOfferForm] = useState<OfferForm | null>(null);
@@ -327,6 +343,24 @@ export function AdminConsole() {
 
   const formRef = useRef<HTMLFormElement>(null);
   const offerFormRef = useRef<HTMLFormElement>(null);
+
+  const categoryTreeRows = useMemo(() => {
+    const sortSiblings = (items: Category[]) => [...items].sort(
+      (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)
+    );
+    const ordered: Category[] = [];
+    const visit = (parentSlug: string | null) => {
+      for (const category of sortSiblings(categories.filter((item) => item.parent_slug === parentSlug))) {
+        ordered.push(category);
+        visit(category.slug);
+      }
+    };
+    visit(null);
+    for (const category of categories) {
+      if (!ordered.some((item) => item.slug === category.slug)) ordered.push(category);
+    }
+    return ordered;
+  }, [categories]);
 
   const publishedCount = useMemo(
     () => products.filter((product) => product.is_published).length,
@@ -402,7 +436,7 @@ export function AdminConsole() {
     }
 
     const [categoryResult, productResult, offerResult] = await Promise.all([
-      supabase.from("categories").select("slug, name").order("name"),
+      supabase.from("categories").select("*").order("sort_order").order("name"),
       supabase.from("products").select("*").order("updated_at", { ascending: false }),
       supabase.from("offers").select("*").order("updated_at", { ascending: false }),
     ]);
@@ -793,6 +827,9 @@ export function AdminConsole() {
       product_ids: [],
       is_active: true,
       sort_order: offers.length,
+      offer_kind: "showcase",
+      required_quantity: 3,
+      bundle_price: null,
     });
     requestAnimationFrame(() => offerFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
@@ -849,7 +886,11 @@ export function AdminConsole() {
     event.preventDefault();
     if (!supabase || !offerForm) return;
     const slug = offerForm.slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    if (!slug || !offerForm.title.trim() || !offerForm.image_url || offerForm.product_ids.length === 0) {
+    if (
+      !slug || !offerForm.title.trim() || !offerForm.image_url || offerForm.product_ids.length === 0 ||
+      (offerForm.offer_kind === "fixed_bundle" &&
+        (offerForm.required_quantity < 2 || offerForm.bundle_price == null || offerForm.bundle_price < 0))
+    ) {
       setError("Add an offer title, banner, and at least one offered product before saving.");
       return;
     }
@@ -913,6 +954,135 @@ export function AdminConsole() {
       setOffers((current) => current.filter((item) => item.id !== offer.id));
       if (offerForm?.id === offer.id) setOfferForm(null);
       setMessage("Offer removed.");
+    }
+  };
+
+  const startNewCategory = () => {
+    setCategoryForm({
+      slug: "",
+      name: "",
+      parent_slug: null,
+      node_type: "category",
+      description: "",
+      image_url: "",
+      is_active: true,
+      sort_order: categories.length,
+    });
+  };
+
+  const uploadCategoryImage = async (file: File) => {
+    if (!categoryForm) return;
+    const validMime = ["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type);
+    if (!validMime && !/\.(jpe?g|png|webp|avif)$/i.test(file.name)) {
+      setError("Choose a JPG, PNG, WebP, or AVIF category image.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setError("Category images must be smaller than 15 MB.");
+      return;
+    }
+    setCategoryImageBusy(true);
+    setError("");
+    try {
+      const signed = await getSignedParams("image");
+      const body = new FormData();
+      body.append("file", file);
+      body.append("api_key", signed.apiKey);
+      body.append("timestamp", String(signed.timestamp));
+      body.append("folder", signed.folder);
+      body.append("signature", signed.signature);
+      const { status, json: asset } = await uploadWithProgress(
+        `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/image/upload`, body
+      );
+      if (status < 200 || status >= 300) {
+        throw new Error((asset.error as { message?: string } | undefined)?.message || "Category image upload failed.");
+      }
+      setCategoryForm((current) => current ? { ...current, image_url: String(asset.secure_url ?? "") } : current);
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Category image upload failed.");
+    } finally {
+      setCategoryImageBusy(false);
+    }
+  };
+
+  const saveCategory = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !categoryForm) return;
+    const slug = categoryForm.editingSlug ?? categoryForm.slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const parent = categories.find((category) => category.slug === categoryForm.parent_slug);
+    const validHierarchy =
+      (categoryForm.node_type === "category" && !categoryForm.parent_slug) ||
+      (categoryForm.node_type === "collection" && parent?.node_type === "category") ||
+      (categoryForm.node_type === "subcollection" && parent?.node_type === "collection");
+    if (!slug || !categoryForm.name.trim() || !validHierarchy) {
+      setError("Enter a name and choose a valid parent for this category, collection, or subcollection.");
+      return;
+    }
+    if (!categoryForm.is_active) {
+      const descendants = new Set([slug]);
+      let hasActiveChild = false;
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const item of categories) {
+          if (item.parent_slug && descendants.has(item.parent_slug) && !descendants.has(item.slug)) {
+            descendants.add(item.slug);
+            if (item.is_active) hasActiveChild = true;
+            changed = true;
+          }
+        }
+      }
+      if (hasActiveChild) {
+        setError("Hide child collections and subcollections before hiding their parent.");
+        return;
+      }
+    }
+    setCategoryBusy(true);
+    setError("");
+    const payload = {
+      slug,
+      name: categoryForm.name.trim(),
+      parent_slug: categoryForm.parent_slug,
+      node_type: categoryForm.node_type,
+      description: categoryForm.description.trim(),
+      image_url: categoryForm.image_url,
+      is_active: categoryForm.is_active,
+      sort_order: Number(categoryForm.sort_order) || 0,
+    };
+    const result = categoryForm.editingSlug
+      ? await supabase.from("categories").update(payload).eq("slug", categoryForm.editingSlug)
+      : await supabase.from("categories").insert(payload);
+    if (result.error) {
+      setError(result.error.message);
+      setCategoryBusy(false);
+      return;
+    }
+    const { data, error: reloadError } = await supabase
+      .from("categories").select("*").order("sort_order").order("name");
+    if (reloadError) setError(reloadError.message);
+    else {
+      setCategories((data ?? []) as Category[]);
+      setCategoryForm(null);
+      setMessage(categoryForm.editingSlug ? "Taxonomy item updated." : "Taxonomy item added.");
+    }
+    setCategoryBusy(false);
+  };
+
+  const deleteCategory = async (category: Category) => {
+    if (!supabase || !window.confirm(`Delete ${category.name}?`)) return;
+    const [{ data: child }, { data: assignedProduct }] = await Promise.all([
+      supabase.from("categories").select("slug").eq("parent_slug", category.slug).limit(1).maybeSingle(),
+      supabase.from("products").select("id").eq("category_slug", category.slug).limit(1).maybeSingle(),
+    ]);
+    if (child || assignedProduct) {
+      setError("Move its child collections and products before deleting this item.");
+      return;
+    }
+    const { error: deleteError } = await supabase.from("categories").delete().eq("slug", category.slug);
+    if (deleteError) setError(deleteError.message);
+    else {
+      setCategories((current) => current.filter((item) => item.slug !== category.slug));
+      setMessage("Taxonomy item deleted.");
     }
   };
 
@@ -1164,7 +1334,7 @@ export function AdminConsole() {
                   >
                     {categories.map((category) => (
                       <option key={category.slug} value={category.slug}>
-                        {category.name}
+                        {category.parent_slug ? `${categories.find((parent) => parent.slug === category.parent_slug)?.name ?? ""} / ` : ""}{category.name}
                       </option>
                     ))}
                   </select>
@@ -1578,7 +1748,7 @@ export function AdminConsole() {
               <option value="all">All Categories</option>
               {categories.map((category) => (
                 <option key={category.slug} value={category.slug}>
-                  {category.name}
+                  {category.parent_slug ? `${categories.find((parent) => parent.slug === category.parent_slug)?.name ?? ""} / ` : ""}{category.name}
                 </option>
               ))}
             </select>
@@ -1729,6 +1899,104 @@ export function AdminConsole() {
         <section className="mt-10 border border-black/10 bg-white">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/10 p-4 sm:p-6">
             <div>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-xl font-bold uppercase">Categories &amp; Collections</h2>
+              <p className="mt-1 text-sm text-black/55">Build a three-level store tree: category, collection, then subcollection.</p>
+            </div>
+            <button type="button" onClick={startNewCategory} className="inline-flex items-center gap-2 bg-[#111111] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
+              <Plus className="h-4 w-4" /> Add Category
+            </button>
+          </div>
+
+          {categoryForm && (
+            <form onSubmit={saveCategory} className="border-b border-black/10 bg-[#FAF9F6] p-4 sm:p-6">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h3 className="font-semibold uppercase">{categoryForm.editingSlug ? "Edit taxonomy item" : "Add taxonomy item"}</h3>
+                <button type="button" onClick={() => setCategoryForm(null)} aria-label="Close category editor" className="p-2 text-black/50 hover:text-black"><X className="h-4 w-4" /></button>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                  Type
+                  <select
+                    value={categoryForm.node_type}
+                    disabled={Boolean(categoryForm.editingSlug)}
+                    onChange={(event) => {
+                      const nodeType = event.target.value as Category["node_type"];
+                      const expectedParent = nodeType === "collection" ? "category" : nodeType === "subcollection" ? "collection" : null;
+                      const firstParent = expectedParent ? categories.find((category) => category.node_type === expectedParent) : null;
+                      setCategoryForm((current) => current ? { ...current, node_type: nodeType, parent_slug: firstParent?.slug ?? null } : current);
+                    }}
+                    className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm outline-none focus:border-[#E52B20] disabled:bg-black/5"
+                  >
+                    <option value="category">Category</option>
+                    <option value="collection">Collection</option>
+                    <option value="subcollection">Subcollection</option>
+                  </select>
+                </label>
+                <Field label="Name" value={categoryForm.name} onChange={(value) => setCategoryForm((current) => current ? { ...current, name: value, ...(current.editingSlug ? {} : { slug: value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") }) } : current)} required />
+                {categoryForm.editingSlug ? (
+                  <div className="text-[10px] uppercase tracking-wider text-black/55">URL slug<p className="mt-2 border border-black/10 bg-black/5 px-3 py-3 text-sm normal-case">{categoryForm.slug}</p></div>
+                ) : (
+                  <Field label="URL slug" value={categoryForm.slug} onChange={(value) => setCategoryForm((current) => current ? { ...current, slug: value.toLowerCase().replace(/[^a-z0-9-]+/g, "-") } : current)} required />
+                )}
+                <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                  Parent
+                  <select
+                    value={categoryForm.parent_slug ?? ""}
+                    disabled={categoryForm.node_type === "category" || Boolean(categoryForm.editingSlug)}
+                    onChange={(event) => setCategoryForm((current) => current ? { ...current, parent_slug: event.target.value || null } : current)}
+                    className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm outline-none focus:border-[#E52B20] disabled:bg-black/5"
+                  >
+                    <option value="">No parent</option>
+                    {categories.filter((category) =>
+                      category.node_type === (categoryForm.node_type === "collection" ? "category" : "collection") &&
+                      category.slug !== categoryForm.editingSlug
+                    ).map((category) => <option key={category.slug} value={category.slug}>{category.name}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                  Description
+                  <textarea value={categoryForm.description} onChange={(event) => setCategoryForm((current) => current ? { ...current, description: event.target.value } : current)} rows={3} className="mt-2 w-full resize-y border border-black/15 bg-white px-3 py-3 text-sm outline-none focus:border-[#E52B20]" />
+                </label>
+                <div>
+                  <p className="mb-2 text-[10px] uppercase tracking-wider text-black/55">Card image</p>
+                  <div className="relative aspect-[16/5] overflow-hidden border border-black/15 bg-[#ECE8DF]">
+                    {categoryForm.image_url ? <img src={categoryForm.image_url} alt="Category preview" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-xs uppercase tracking-wider text-black/40">Optional image</div>}
+                  </div>
+                  <label className="mt-2 inline-flex cursor-pointer items-center gap-2 bg-[#111111] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
+                    <ImagePlus className="h-4 w-4" /> {categoryImageBusy ? "Uploading…" : "Upload image"}
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" disabled={categoryImageBusy || categoryBusy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadCategoryImage(file); }} />
+                  </label>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider"><input type="checkbox" checked={categoryForm.is_active} onChange={(event) => setCategoryForm((current) => current ? { ...current, is_active: event.target.checked } : current)} className="h-4 w-4 accent-[#E52B20]" /> Visible in storefront</label>
+                <div className="flex gap-3">
+                  <button type="button" onClick={() => setCategoryForm(null)} className="border border-black/20 px-5 py-3 text-xs font-semibold uppercase tracking-wider">Cancel</button>
+                  <button type="submit" disabled={categoryBusy || categoryImageBusy} className="bg-[#E52B20] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#111111] disabled:opacity-50">{categoryBusy ? "Saving…" : "Save"}</button>
+                </div>
+              </div>
+            </form>
+          )}
+
+          <div className="divide-y divide-black/10">
+            {categoryTreeRows.map((category) => (
+              <div key={category.slug} className="flex flex-wrap items-center gap-3 p-3 sm:p-4">
+                <div className={`min-w-0 flex-1 ${category.node_type === "collection" ? "pl-5" : category.node_type === "subcollection" ? "pl-10" : ""}`}>
+                  <p className="truncate text-sm font-semibold">{category.node_type === "collection" ? "↳ " : category.node_type === "subcollection" ? "↳ ↳ " : ""}{category.name}</p>
+                  <p className="mt-0.5 text-[10px] uppercase tracking-wider text-black/45">{category.node_type} · /collections/{category.slug}{!category.is_active ? " · Hidden" : ""}</p>
+                </div>
+                <button type="button" onClick={() => setCategoryForm({ ...category, editingSlug: category.slug })} className="border border-black/15 px-3 py-2 text-[10px] font-semibold uppercase tracking-wider hover:border-black">Edit</button>
+                <button type="button" onClick={() => void deleteCategory(category)} aria-label={`Delete ${category.name}`} className="border border-red-200 px-3 py-2 text-red-700 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="mt-10 border border-black/10 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/10 p-4 sm:p-6">
+            <div>
               <h2 className="font-[family-name:var(--font-space-grotesk)] text-xl font-bold uppercase">Offers &amp; Banners</h2>
               <p className="mt-1 text-sm text-black/55">Upload a campaign banner and choose the products customers will see when they open it.</p>
             </div>
@@ -1765,6 +2033,43 @@ export function AdminConsole() {
                       placeholder="Short offer details customers will see on the banner and offer page"
                     />
                   </label>
+                  <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                    Offer behavior
+                    <select
+                      value={offerForm.offer_kind}
+                      onChange={(event) => setOfferForm((current) => current ? {
+                        ...current,
+                        offer_kind: event.target.value as OfferForm["offer_kind"],
+                      } : current)}
+                      className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
+                    >
+                      <option value="showcase">Show selected products</option>
+                      <option value="fixed_bundle">Fixed-price bundle</option>
+                    </select>
+                  </label>
+                  {offerForm.offer_kind === "fixed_bundle" && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field
+                        label="Required products"
+                        type="number"
+                        min="2"
+                        value={String(offerForm.required_quantity)}
+                        onChange={(value) => setOfferForm((current) => current ? { ...current, required_quantity: Math.max(2, Number(value) || 2) } : current)}
+                        required
+                      />
+                      <Field
+                        label="Bundle price (₹)"
+                        type="number"
+                        min="0"
+                        value={offerForm.bundle_price == null ? "" : String(offerForm.bundle_price)}
+                        onChange={(value) => setOfferForm((current) => current ? { ...current, bundle_price: value === "" ? null : Math.max(0, Number(value)) } : current)}
+                        required
+                      />
+                      <p className="col-span-2 text-[10px] leading-relaxed text-black/50">
+                        Customers choose exactly this many eligible products. The offer page adds them to the cart as one bundle at this price.
+                      </p>
+                    </div>
+                  )}
                   <div className="border border-black/10 bg-white p-3">
                     <p className="text-[10px] uppercase tracking-wider text-black/50">Banner redirect link</p>
                     <code className="mt-1 block break-all text-sm text-[#E52B20]">/offers/{offerForm.slug || "offer-slug"}</code>
@@ -1862,7 +2167,10 @@ export function AdminConsole() {
                         {offer.is_active ? "Active" : "Hidden"}
                       </span>
                     </div>
-                    <p className="mt-1 truncate text-xs text-black/50">/offers/{offer.slug} · {offer.product_ids.length} products</p>
+                    <p className="mt-1 truncate text-xs text-black/50">
+                      /offers/{offer.slug} · {offer.product_ids.length} products
+                      {offer.offer_kind === "fixed_bundle" && ` · ${offer.required_quantity} for ₹${offer.bundle_price?.toLocaleString("en-IN")}`}
+                    </p>
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -1878,6 +2186,9 @@ export function AdminConsole() {
                           product_ids: offer.product_ids ?? [],
                           is_active: offer.is_active,
                           sort_order: offer.sort_order,
+                          offer_kind: offer.offer_kind ?? "showcase",
+                          required_quantity: offer.required_quantity ?? 3,
+                          bundle_price: offer.bundle_price,
                         });
                         requestAnimationFrame(() => offerFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
                       }}

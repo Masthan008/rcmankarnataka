@@ -19,14 +19,17 @@ export function buildWhatsAppUrl(message: string): string {
 export function formatCartOrderWhatsAppMessage(items: CartItem[]): string {
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
   const estimatedTotal = items.reduce(
-    (sum, item) => sum + item.price * item.quantity,
+    (sum, item) => sum + (item.offerBundlePrice ?? item.price * item.quantity),
     0
   );
 
   const productLines = items
     .map((item, idx) => {
-      const lineTotal = item.price * item.quantity;
-      return `${idx + 1}. ${item.name}\n   Quantity: ${item.quantity}\n   Price: ₹${formatINRPlain(lineTotal)}`;
+      const lineTotal = item.offerBundlePrice ?? item.price * item.quantity;
+      const included = item.includedProducts?.length
+        ? `\n   Includes: ${item.includedProducts.join(", ")}`
+        : "";
+      return `${idx + 1}. ${item.name}\n   Quantity: ${item.quantity}\n   Price: ₹${formatINRPlain(lineTotal)}${included}`;
     })
     .join("\n\n");
 

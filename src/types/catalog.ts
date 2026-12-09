@@ -1,12 +1,4 @@
-export type CategorySlug =
-  | "monster-trucks"
-  | "off-road"
-  | "drift-cars"
-  | "racing-cars"
-  | "crawlers"
-  | "stunt-cars"
-  | "construction-toys"
-  | "rally-cars";
+export type CategorySlug = string;
 
 export type AvailabilityStatus = "sample-available" | "sample-unavailable";
 
@@ -55,6 +47,20 @@ export interface Offer {
   productIds: string[];
   isActive: boolean;
   sortOrder: number;
+  offerKind: "showcase" | "fixed_bundle";
+  requiredQuantity: number;
+  bundlePrice: number | null;
+}
+
+export interface CatalogCategory {
+  slug: string;
+  name: string;
+  parentSlug: string | null;
+  nodeType: "category" | "collection" | "subcollection";
+  description: string;
+  imageUrl: string;
+  isActive: boolean;
+  sortOrder: number;
 }
 
 export interface Category {
@@ -87,6 +93,9 @@ export interface CartItem {
   price: number;
   image: string;
   quantity: number;
+  offerSlug?: string;
+  offerBundlePrice?: number;
+  includedProducts?: string[];
 }
 
 /**

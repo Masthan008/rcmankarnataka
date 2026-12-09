@@ -8,7 +8,8 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { CartItem, Product } from "@/types/catalog";
+import type { CartItem, Offer, Product } from "@/types/catalog";
+import { isProductSoldOut } from "@/lib/catalog-shared";
 
 const CART_STORAGE_KEY = "rc_man_karnataka_cart_v1";
 const CART_EVENT = "rc-man-karnataka-cart-updated";
@@ -23,6 +24,7 @@ interface CartContextValue {
   openDrawer: () => void;
   closeDrawer: () => void;
   addItem: (product: Product, quantity?: number) => boolean;
+  addOfferBundle: (offer: Offer, products: Product[]) => boolean;
   updateQuantity: (productId: string, quantity: number) => void;
   increaseQuantity: (productId: string) => void;
   decreaseQuantity: (productId: string) => void;
@@ -139,6 +141,36 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, []);
 
+  const addOfferBundle = useCallback((offer: Offer, products: Product[]): boolean => {
+    if (
+      offer.offerKind !== "fixed_bundle" ||
+      offer.bundlePrice == null ||
+      products.length !== offer.requiredQuantity ||
+      products.some(isProductSoldOut)
+    ) {
+      return false;
+    }
+    const current = parseCartSnapshot(readRawCartSnapshot());
+    const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    writeCartItems([
+      ...current,
+      {
+        productId: `offer-${offer.slug}-${unique}`,
+        slug: offer.slug,
+        name: offer.title,
+        categoryLabel: `${offer.requiredQuantity} product bundle`,
+        price: offer.bundlePrice,
+        quantity: products.length,
+        image: offer.imageUrl,
+        offerSlug: offer.slug,
+        offerBundlePrice: offer.bundlePrice,
+        includedProducts: products.map((product) => product.name),
+      },
+    ]);
+    setIsDrawerOpen(true);
+    return true;
+  }, []);
+
   const updateQuantity = useCallback((productId: string, quantity: number) => {
     const current = parseCartSnapshot(readRawCartSnapshot());
     const next =
@@ -189,7 +221,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const subtotal = useMemo(
-    () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    () => items.reduce((sum, item) => sum + (item.offerBundlePrice ?? item.price * item.quantity), 0),
     [items]
   );
 
@@ -203,6 +235,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       openDrawer,
       closeDrawer,
       addItem,
+      addOfferBundle,
       updateQuantity,
       increaseQuantity,
       decreaseQuantity,
@@ -218,6 +251,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       openDrawer,
       closeDrawer,
       addItem,
+      addOfferBundle,
       updateQuantity,
       increaseQuantity,
       decreaseQuantity,

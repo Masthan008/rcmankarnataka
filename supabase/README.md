@@ -2,7 +2,7 @@
 
 ## 1. Apply the catalogue schema
 
-In Supabase Dashboard → SQL Editor, run `migrations/202612080001_admin_catalog.sql`, then `migrations/202612090001_offers.sql`, and then `seed.sql`. The offers migration adds admin-managed banners and offer pages. The seed adds the current local catalogue and can be run again safely; rows with matching slugs are left unchanged.
+In Supabase Dashboard → SQL Editor, run `migrations/202612080001_admin_catalog.sql`, then `migrations/202612090001_offers.sql`, then `migrations/202612090002_taxonomy_and_bundle_offers.sql`, and then `seed.sql`. These migrations add managed offers, a category → collection → subcollection hierarchy, and fixed-price bundles. The seed adds the current local catalogue and can be run again safely; rows with matching slugs are left unchanged.
 
 ## 2. Create the owner account
 
@@ -18,7 +18,7 @@ where lower(email) = lower('OWNER_EMAIL_HERE')
 on conflict do nothing;
 ```
 
-Only accounts listed in `admin_users` can change products, manage offers, or request Cloudinary upload signatures. Public visitors can read published products and active offers only.
+Only accounts listed in `admin_users` can change products, categories and collections, manage offers, or request Cloudinary upload signatures. Public visitors can read published products, active categories, and active offers only.
 
 ## 3. Configure environment variables
 

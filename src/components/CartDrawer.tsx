@@ -101,7 +101,7 @@ export function CartDrawer() {
                   {items.map((item) => (
                     <li key={item.productId} className="py-4 flex gap-4">
                       <Link
-                        href={`/product/${item.slug}`}
+                        href={item.offerSlug ? `/offers/${item.offerSlug}` : `/product/${item.slug}`}
                         onClick={closeDrawer}
                         className="relative w-24 h-20 shrink-0 bg-[#ECE8DF] border border-[#111111]/10 overflow-hidden"
                       >
@@ -120,7 +120,7 @@ export function CartDrawer() {
                               {item.categoryLabel}
                             </p>
                             <Link
-                              href={`/product/${item.slug}`}
+                              href={item.offerSlug ? `/offers/${item.offerSlug}` : `/product/${item.slug}`}
                               onClick={closeDrawer}
                               className="font-[family-name:var(--font-space-grotesk)] text-sm font-bold text-[#111111] hover:text-[#E52B20] transition-colors line-clamp-1"
                             >
@@ -137,8 +137,16 @@ export function CartDrawer() {
                           </button>
                         </div>
 
+                        {item.includedProducts?.length ? (
+                          <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-black/55">
+                            Includes: {item.includedProducts.join(", ")}
+                          </p>
+                        ) : null}
+
                         <div className="mt-3 flex items-center justify-between">
-                          <div className="inline-flex items-center border border-[#111111]/20 bg-white">
+                          {item.offerBundlePrice != null ? (
+                            <span className="text-[10px] font-semibold uppercase text-black/55">{item.quantity} item bundle</span>
+                          ) : <div className="inline-flex items-center border border-[#111111]/20 bg-white">
                             <button
                               type="button"
                               onClick={() => decreaseQuantity(item.productId)}
@@ -158,10 +166,10 @@ export function CartDrawer() {
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
-                          </div>
+                          </div>}
 
                           <span className="font-[family-name:var(--font-ibm-plex-mono)] text-sm font-semibold">
-                            <AnimatedPrice amount={item.price * item.quantity} />
+                            <AnimatedPrice amount={item.offerBundlePrice ?? item.price * item.quantity} />
                           </span>
                         </div>
                       </div>

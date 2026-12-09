@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { CATEGORIES, getCategoryBySlug } from "@/data/categories";
 import { getProductsByCategory } from "@/data/products";
 import { CollectionClient } from "@/components/collections/CollectionClient";
+import { ManagedCollectionClient } from "@/components/collections/ManagedCollectionClient";
 
 export function generateStaticParams() {
   return CATEGORIES.map((cat) => ({ slug: cat.slug }));
@@ -16,7 +16,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const category = getCategoryBySlug(slug);
   if (!category) {
-    return { title: "Collection Not Found" };
+    return { title: "Collections" };
   }
   return {
     title: category.name,
@@ -32,7 +32,7 @@ export default async function CollectionDetailPage({
   const { slug } = await params;
   const category = getCategoryBySlug(slug);
   if (!category) {
-    notFound();
+    return <ManagedCollectionClient slug={slug} />;
   }
 
   const products = getProductsByCategory(category.slug);
