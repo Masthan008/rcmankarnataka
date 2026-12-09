@@ -69,6 +69,22 @@ type ProductForm = Omit<ProductRow, "id" | "created_at" | "updated_at"> & {
   specs_fields: SpecsFields;
 };
 
+type OfferRow = {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  image_url: string;
+  image_public_id: string;
+  product_ids: string[];
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
+type OfferForm = Omit<OfferRow, "id" | "created_at" | "updated_at"> & { id?: string };
+
 const KNOWN_SPEC_KEYS = new Set([
   "vehicleType",
   "scale",
@@ -290,6 +306,11 @@ export function AdminConsole() {
   const [message, setMessage] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
+  const [offers, setOffers] = useState<OfferRow[]>([]);
+  const [offerForm, setOfferForm] = useState<OfferForm | null>(null);
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [offerImageBusy, setOfferImageBusy] = useState(false);
+  const [offerImageProgress, setOfferImageProgress] = useState<number | null>(null);
   const [productSearch, setProductSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [stockFilter, setStockFilter] = useState("all");
@@ -305,6 +326,7 @@ export function AdminConsole() {
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
+  const offerFormRef = useRef<HTMLFormElement>(null);
 
   const publishedCount = useMemo(
     () => products.filter((product) => product.is_published).length,
@@ -379,15 +401,22 @@ export function AdminConsole() {
       return;
     }
 
-    const [categoryResult, productResult] = await Promise.all([
+    const [categoryResult, productResult, offerResult] = await Promise.all([
       supabase.from("categories").select("slug, name").order("name"),
       supabase.from("products").select("*").order("updated_at", { ascending: false }),
+      supabase.from("offers").select("*").order("updated_at", { ascending: false }),
     ]);
     if (categoryResult.error || productResult.error) {
       setError(categoryResult.error?.message || productResult.error?.message || "Could not load the catalogue.");
     } else {
       setCategories(categoryResult.data ?? []);
       setProducts((productResult.data ?? []) as ProductRow[]);
+    }
+    if (offerResult.error) {
+      setError("Offer management needs the offers SQL migration. Apply supabase/migrations/202612090001_offers.sql in Supabase.");
+      setOffers([]);
+    } else {
+      setOffers((offerResult.data ?? []) as OfferRow[]);
     }
     setAuthorized(true);
     setLoading(false);
@@ -752,6 +781,139 @@ export function AdminConsole() {
       else setProducts((data ?? []) as ProductRow[]);
     }
     setBusy(false);
+  };
+
+  const startNewOffer = () => {
+    setOfferForm({
+      slug: "",
+      title: "",
+      subtitle: "",
+      image_url: "",
+      image_public_id: "",
+      product_ids: [],
+      is_active: true,
+      sort_order: offers.length,
+    });
+    requestAnimationFrame(() => offerFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
+  const uploadOfferBanner = async (file: File) => {
+    if (!offerForm) return;
+    const isImageMime = ["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type);
+    const isImageExt = /\.(jpe?g|png|webp|avif)$/i.test(file.name);
+    if (!isImageMime && !isImageExt) {
+      setError("Choose a JPG, PNG, WebP, or AVIF offer banner.");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setError("Offer banners must be smaller than 15 MB.");
+      return;
+    }
+
+    setError("");
+    setMessage("");
+    setOfferImageBusy(true);
+    setOfferImageProgress(0);
+    try {
+      const signed = await getSignedParams("image");
+      const body = new FormData();
+      body.append("file", file);
+      body.append("api_key", signed.apiKey);
+      body.append("timestamp", String(signed.timestamp));
+      body.append("folder", signed.folder);
+      body.append("signature", signed.signature);
+      const { status, json: asset } = await uploadWithProgress(
+        `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/image/upload`,
+        body,
+        setOfferImageProgress
+      );
+      if (status < 200 || status >= 300) {
+        const reason = (asset.error as { message?: string } | undefined)?.message;
+        throw new Error(reason || "Offer banner upload failed.");
+      }
+      setOfferForm((current) => current ? {
+        ...current,
+        image_url: String(asset.secure_url ?? ""),
+        image_public_id: String(asset.public_id ?? ""),
+      } : current);
+      setMessage("Offer banner uploaded. Save the offer to publish these changes.");
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Offer banner upload failed.");
+    } finally {
+      setOfferImageBusy(false);
+      setOfferImageProgress(null);
+    }
+  };
+
+  const saveOffer = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !offerForm) return;
+    const slug = offerForm.slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (!slug || !offerForm.title.trim() || !offerForm.image_url || offerForm.product_ids.length === 0) {
+      setError("Add an offer title, banner, and at least one offered product before saving.");
+      return;
+    }
+
+    setOfferBusy(true);
+    setError("");
+    setMessage("");
+    const { id, ...fields } = offerForm;
+    const payload = {
+      ...fields,
+      slug,
+      title: fields.title.trim(),
+      subtitle: fields.subtitle.trim(),
+      is_active: false,
+      sort_order: Number(fields.sort_order) || 0,
+    };
+    const savedOffer = id
+      ? await supabase.from("offers").update(payload).eq("id", id).select("id").single()
+      : await supabase.from("offers").insert(payload).select("id").single();
+
+    if (savedOffer.error || !savedOffer.data) {
+      setError(savedOffer.error?.message || "Could not save the offer.");
+      setOfferBusy(false);
+      return;
+    }
+
+    if (offerForm.is_active) {
+      const deactivateOthers = await supabase
+        .from("offers")
+        .update({ is_active: false })
+        .neq("id", savedOffer.data.id);
+      const activateOffer = deactivateOthers.error
+        ? deactivateOthers
+        : await supabase.from("offers").update({ is_active: true }).eq("id", savedOffer.data.id);
+      if (activateOffer.error) {
+        setError(activateOffer.error.message);
+        setOfferBusy(false);
+        return;
+      }
+    }
+
+    const { data, error: reloadError } = await supabase
+      .from("offers")
+      .select("*")
+      .order("updated_at", { ascending: false });
+    if (reloadError) {
+      setError(reloadError.message);
+    } else {
+      setOffers((data ?? []) as OfferRow[]);
+      setOfferForm(null);
+      setMessage("Offer saved. Its banner links to the offer page.");
+    }
+    setOfferBusy(false);
+  };
+
+  const deleteOffer = async (offer: OfferRow) => {
+    if (!supabase || !window.confirm(`Delete the ${offer.title} offer?`)) return;
+    const { error: deleteError } = await supabase.from("offers").delete().eq("id", offer.id);
+    if (deleteError) setError(deleteError.message);
+    else {
+      setOffers((current) => current.filter((item) => item.id !== offer.id));
+      if (offerForm?.id === offer.id) setOfferForm(null);
+      setMessage("Offer removed.");
+    }
   };
 
   const deleteProduct = async (product: ProductRow) => {
@@ -1563,6 +1725,174 @@ export function AdminConsole() {
             })
           )}
         </div>
+
+        <section className="mt-10 border border-black/10 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/10 p-4 sm:p-6">
+            <div>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-xl font-bold uppercase">Offers &amp; Banners</h2>
+              <p className="mt-1 text-sm text-black/55">Upload a campaign banner and choose the products customers will see when they open it.</p>
+            </div>
+            <button
+              type="button"
+              onClick={startNewOffer}
+              className="inline-flex items-center gap-2 bg-[#111111] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]"
+            >
+              <Plus className="h-4 w-4" /> New Offer
+            </button>
+          </div>
+
+          {offerForm && (
+            <form ref={offerFormRef} onSubmit={saveOffer} className="border-b border-black/10 bg-[#FAF9F6] p-4 sm:p-6">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h3 className="font-semibold uppercase">{offerForm.id ? "Edit offer" : "Create offer"}</h3>
+                <button type="button" onClick={() => setOfferForm(null)} aria-label="Close offer editor" className="p-2 text-black/50 hover:text-black">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid gap-5 lg:grid-cols-2">
+                <div className="space-y-4">
+                  <Field label="Offer title" value={offerForm.title} onChange={(value) => setOfferForm((current) => current ? { ...current, title: value } : current)} required />
+                  <Field label="Offer URL slug" value={offerForm.slug} placeholder="summer-sale" onChange={(value) => setOfferForm((current) => current ? { ...current, slug: value.toLowerCase().replace(/[^a-z0-9-]+/g, "-") } : current)} required />
+                  <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                    Banner copy
+                    <textarea
+                      value={offerForm.subtitle}
+                      onChange={(event) => setOfferForm((current) => current ? { ...current, subtitle: event.target.value } : current)}
+                      rows={3}
+                      maxLength={220}
+                      className="mt-2 w-full resize-y border border-black/15 bg-white px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
+                      placeholder="Short offer details customers will see on the banner and offer page"
+                    />
+                  </label>
+                  <div className="border border-black/10 bg-white p-3">
+                    <p className="text-[10px] uppercase tracking-wider text-black/50">Banner redirect link</p>
+                    <code className="mt-1 block break-all text-sm text-[#E52B20]">/offers/{offerForm.slug || "offer-slug"}</code>
+                    <p className="mt-1 text-[10px] text-black/45">This page displays the banner and the products selected below.</p>
+                  </div>
+                  <label className="flex items-center gap-3 border border-black/10 bg-white p-3 text-xs font-semibold uppercase tracking-wider">
+                    <input
+                      type="checkbox"
+                      checked={offerForm.is_active}
+                      onChange={(event) => setOfferForm((current) => current ? { ...current, is_active: event.target.checked } : current)}
+                      className="h-4 w-4 accent-[#E52B20]"
+                    />
+                    Show this offer on the home page
+                  </label>
+                  <p className="text-[10px] text-black/45">Saving this offer as active will turn off any other active offer.</p>
+                </div>
+
+                <div className="space-y-4">
+                  <div>
+                    <p className="mb-2 text-[10px] uppercase tracking-wider text-black/55">Offer banner image</p>
+                    <div className="relative aspect-[16/8] overflow-hidden border border-black/15 bg-[#ECE8DF]">
+                      {offerForm.image_url ? (
+                        <img src={offerForm.image_url} alt="Offer banner preview" className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="grid h-full place-items-center text-xs uppercase tracking-wider text-black/40">Upload a banner image</div>
+                      )}
+                    </div>
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-2 bg-[#111111] px-4 py-3 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
+                      <ImagePlus className="h-4 w-4" />
+                      {offerImageBusy ? `Uploading ${offerImageProgress ?? 0}%` : offerForm.image_url ? "Replace banner" : "Upload banner"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        className="sr-only"
+                        disabled={offerImageBusy || offerBusy}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          if (file) void uploadOfferBanner(file);
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  <fieldset className="border border-black/10 bg-white p-3">
+                    <legend className="px-1 text-[10px] uppercase tracking-wider text-black/55">Choose offered products ({offerForm.product_ids.length})</legend>
+                    <div className="max-h-64 divide-y divide-black/5 overflow-y-auto">
+                      {products.filter((product) => product.is_published || offerForm.product_ids.includes(product.id)).map((product) => (
+                        <label key={product.id} className="flex cursor-pointer items-center gap-3 py-2 text-xs hover:bg-[#F5F2EC]">
+                          <input
+                            type="checkbox"
+                            checked={offerForm.product_ids.includes(product.id)}
+                            onChange={(event) => setOfferForm((current) => current ? {
+                              ...current,
+                              product_ids: event.target.checked
+                                ? [...current.product_ids, product.id]
+                                : current.product_ids.filter((id) => id !== product.id),
+                            } : current)}
+                            className="h-4 w-4 accent-[#E52B20]"
+                          />
+                          <span className="min-w-0 flex-1 truncate">{product.name}{!product.is_published ? " · Draft" : ""}</span>
+                          <span className="shrink-0 text-black/45">₹{product.price.toLocaleString("en-IN")}</span>
+                        </label>
+                      ))}
+                      {products.every((product) => !product.is_published) && (
+                        <p className="py-3 text-xs text-black/45">Publish products before adding them to an offer.</p>
+                      )}
+                    </div>
+                  </fieldset>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap justify-end gap-3">
+                <button type="button" onClick={() => setOfferForm(null)} className="border border-black/20 px-5 py-3 text-xs font-semibold uppercase tracking-wider hover:bg-black/5">Cancel</button>
+                <button type="submit" disabled={offerBusy || offerImageBusy} className="inline-flex items-center gap-2 bg-[#E52B20] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#111111] disabled:opacity-50">
+                  <Save className="h-4 w-4" /> {offerBusy ? "Saving offer…" : "Save Offer"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {offers.length === 0 ? (
+            <p className="p-6 text-sm text-black/50">No offers added yet. Create an offer to show a campaign banner on the home page.</p>
+          ) : (
+            <div className="divide-y divide-black/10">
+              {offers.map((offer) => (
+                <div key={offer.id} className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+                  <div className="h-20 w-36 shrink-0 overflow-hidden border border-black/10 bg-[#ECE8DF]">
+                    <img src={offer.image_url} alt="" className="h-full w-full object-cover" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold">{offer.title}</h3>
+                      <span className={`px-2 py-1 text-[9px] font-semibold uppercase tracking-wider ${offer.is_active ? "bg-green-100 text-green-800" : "bg-black/5 text-black/55"}`}>
+                        {offer.is_active ? "Active" : "Hidden"}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-xs text-black/50">/offers/{offer.slug} · {offer.product_ids.length} products</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOfferForm({
+                          id: offer.id,
+                          slug: offer.slug,
+                          title: offer.title,
+                          subtitle: offer.subtitle,
+                          image_url: offer.image_url,
+                          image_public_id: offer.image_public_id,
+                          product_ids: offer.product_ids ?? [],
+                          is_active: offer.is_active,
+                          sort_order: offer.sort_order,
+                        });
+                        requestAnimationFrame(() => offerFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                      }}
+                      className="border border-black/15 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider hover:border-black"
+                    >Edit</button>
+                    <button type="button" onClick={() => void deleteOffer(offer)} aria-label={`Delete ${offer.title} offer`} className="border border-red-200 px-3 py-2.5 text-red-700 hover:bg-red-50">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <p className="mt-5 text-xs leading-relaxed text-black/45">
           Uploaded media is attached to the product when you save the listing.
         </p>

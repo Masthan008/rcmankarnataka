@@ -20,7 +20,7 @@ import { BRAND_CONFIG } from "@/config/brand";
 import type { Product } from "@/types/catalog";
 import { ProductCard } from "@/components/ProductCard";
 import { QuickViewModal } from "@/components/QuickViewModal";
-import { useCatalogProducts } from "@/context/CatalogContext";
+import { useCatalogOffers, useCatalogProducts } from "@/context/CatalogContext";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -106,6 +106,7 @@ export function HomeClient() {
   );
 
   const products = useCatalogProducts();
+  const offers = useCatalogOffers();
   const featuredProducts = products.filter((p) => p.isFeatured).slice(0, 8);
   const bestsellerProducts = products.filter((p) => p.isBestseller);
   const newArrivalProducts = products.filter((p) => p.isNewArrival).slice(0, 8);
@@ -275,6 +276,46 @@ export function HomeClient() {
           </div>
         </div>
       </section>
+
+      {offers.length > 0 && (
+        <section
+          aria-label="Current offers"
+          className="bg-[#F5F2EC] px-4 py-8 sm:px-8 lg:px-12"
+        >
+          <div className="mx-auto grid max-w-[1440px] gap-4 sm:grid-cols-2">
+            {offers.map((offer) => (
+              <Link
+                key={offer.id}
+                href={`/offers/${encodeURIComponent(offer.slug)}`}
+                className="group relative flex min-h-64 items-end overflow-hidden bg-[#111111] text-white"
+              >
+                <Image
+                  src={offer.imageUrl}
+                  alt={offer.title}
+                  fill
+                  sizes="(max-width: 640px) 100vw, 50vw"
+                  className="object-cover transition-transform duration-700 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/45 to-black/10" />
+                <div className="relative z-10 max-w-xl p-6 sm:p-8">
+                  <span className="mb-2 block font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.2em] text-[#FF8500]">
+                    Limited Offer
+                  </span>
+                  <h2 className="font-[family-name:var(--font-bebas-neue)] text-4xl uppercase leading-none sm:text-5xl">
+                    {offer.title}
+                  </h2>
+                  {offer.subtitle && (
+                    <p className="mt-2 max-w-lg text-sm text-white/80">{offer.subtitle}</p>
+                  )}
+                  <span className="mt-5 inline-flex items-center gap-2 bg-[#E52B20] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors group-hover:bg-[#FF8500]">
+                    Explore Offer <ArrowRight className="h-4 w-4" />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* RC MAN KARNATAKA SCROLLING ANNOUNCEMENT */}
       <section

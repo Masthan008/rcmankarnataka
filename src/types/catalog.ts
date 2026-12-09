@@ -46,6 +46,17 @@ export interface Product {
   createdAt: string;
 }
 
+export interface Offer {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  imageUrl: string;
+  productIds: string[];
+  isActive: boolean;
+  sortOrder: number;
+}
+
 export interface Category {
   slug: CategorySlug;
   name: string;
