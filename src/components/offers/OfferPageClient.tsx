@@ -9,14 +9,26 @@ import { useCatalogLoading, useCatalogOffers, useCatalogProducts } from "@/conte
 import { useCart } from "@/context/CartContext";
 import { formatINR } from "@/lib/format";
 import { isProductSoldOut } from "@/lib/catalog-shared";
+import type { Offer, Product } from "@/types/catalog";
 
-export function OfferPageClient({ slug }: { slug: string }) {
+export function OfferPageClient({
+  slug,
+  initialOffer = null,
+  initialProducts = [],
+}: {
+  slug: string;
+  initialOffer?: Offer | null;
+  initialProducts?: Product[];
+}) {
   const offers = useCatalogOffers();
-  const products = useCatalogProducts();
+  const catalogProducts = useCatalogProducts();
   const loading = useCatalogLoading();
   const { addOfferBundle } = useCart();
   const [selection, setSelection] = useState<{ offerId: string; productIds: string[] }>({ offerId: "", productIds: [] });
-  const offer = offers.find((item) => item.slug === slug);
+  const matchedOffer = offers.find((item) => item.slug === slug);
+  const offer = matchedOffer ?? (loading ? initialOffer : undefined);
+  const products =
+    !loading || initialProducts.length === 0 ? catalogProducts : initialProducts;
   const selectedIds = selection.offerId === offer?.id ? selection.productIds : [];
   const updateSelectedIds = (update: (current: string[]) => string[]) => {
     setSelection((current) => ({

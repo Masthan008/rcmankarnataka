@@ -17,10 +17,10 @@ import {
 import { InstagramIcon } from "@/components/icons/InstagramIcon";
 import { CATEGORIES } from "@/data/categories";
 import { BRAND_CONFIG } from "@/config/brand";
-import type { Product } from "@/types/catalog";
+import type { CatalogCategory, Offer, Product } from "@/types/catalog";
 import { ProductCard } from "@/components/ProductCard";
 import { QuickViewModal } from "@/components/QuickViewModal";
-import { useCatalogCategories, useCatalogOffers, useCatalogProducts } from "@/context/CatalogContext";
+import { useCatalogCategories, useCatalogLoading, useCatalogOffers, useCatalogProducts } from "@/context/CatalogContext";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -98,16 +98,36 @@ const GALLERY_TILES = [
   },
 ];
 
-export function HomeClient() {
+export function HomeClient({
+  initialProducts,
+  initialOffers,
+  initialCategories,
+}: {
+  initialProducts?: Product[];
+  initialOffers?: Offer[];
+  initialCategories?: CatalogCategory[];
+} = {}) {
   const heroSectionRef = useRef<HTMLElement>(null);
   const bestsellerTrackRef = useRef<HTMLDivElement>(null);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(
     null
   );
 
-  const products = useCatalogProducts();
-  const offers = useCatalogOffers();
-  const managedCategories = useCatalogCategories();
+  const catalogLoading = useCatalogLoading();
+  const catalogProducts = useCatalogProducts();
+  const catalogOffers = useCatalogOffers();
+  const catalogCategories = useCatalogCategories();
+
+  const products =
+    !catalogLoading || !initialProducts?.length
+      ? catalogProducts
+      : initialProducts;
+  const offers =
+    !catalogLoading || initialOffers === undefined ? catalogOffers : initialOffers;
+  const managedCategories =
+    !catalogLoading || !initialCategories?.length
+      ? catalogCategories
+      : initialCategories;
   const homepageCategories = managedCategories.length
     ? managedCategories.filter((item) => item.nodeType === "category").map((item) => {
         const legacy = CATEGORIES.find((category) => category.slug === item.slug);

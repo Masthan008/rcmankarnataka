@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -35,12 +35,27 @@ interface ProductDetailClientProps {
   relatedProducts: Product[];
 }
 
+function ProductVideoParamSync({
+  onInitialVideo,
+}: {
+  onInitialVideo: (enabled: boolean) => void;
+}) {
+  const searchParams = useSearchParams();
+  const viewVideo = searchParams.get("view") === "video";
+
+  useEffect(() => {
+    if (viewVideo) {
+      onInitialVideo(true);
+    }
+  }, [viewVideo, onInitialVideo]);
+
+  return null;
+}
+
 export function ProductDetailClient({
   product: initialProduct,
   relatedProducts: initialRelatedProducts,
 }: ProductDetailClientProps) {
-  const searchParams = useSearchParams();
-  const initialVideo = searchParams.get("view") === "video";
   const catalogProducts = useCatalogProducts();
   const product = catalogProducts.find((item) => item.slug === initialProduct.slug) ?? initialProduct;
   const matchingRelated = catalogProducts.filter((item) => item.category === product.category && item.slug !== product.slug).slice(0, 4);
@@ -50,7 +65,7 @@ export function ProductDetailClient({
   const [videoOverride, setVideoOverride] = useState<boolean | null>(null);
   const [quantity, setQuantity] = useState(1);
 
-  const showVideo = Boolean(product.video) && (videoOverride ?? initialVideo);
+  const showVideo = Boolean(product.video) && Boolean(videoOverride);
   const tagLabel = getProductTagLabel(product);
   const [isZoomed, setIsZoomed] = useState(false);
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
@@ -105,6 +120,9 @@ export function ProductDetailClient({
 
   return (
     <div className="pt-20 bg-[#F5F2EC] text-[#111111] min-h-screen">
+      <Suspense fallback={null}>
+        <ProductVideoParamSync onInitialVideo={(enabled) => setVideoOverride((prev) => prev ?? enabled)} />
+      </Suspense>
       {/* Breadcrumb */}
       <div className="bg-white border-b border-[#111111]/10">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs font-[family-name:var(--font-ibm-plex-mono)] uppercase tracking-[0.12em]">

@@ -1,6 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { OfferPageClient } from "@/components/offers/OfferPageClient";
-import { getOfferBySlugServer } from "@/lib/catalog-server";
+import {
+  getOfferBySlugServer,
+  getPublishedProductRecords,
+} from "@/lib/catalog-server";
 import { optimizeCloudinaryImageUrl } from "@/lib/cloudinary-media";
 import { truncateDescription } from "@/lib/seo";
 
@@ -45,11 +49,30 @@ export async function generateMetadata({
   };
 }
 
+async function OfferContent({ slug }: { slug: string }) {
+  "use cache";
+  const [offer, productRecords] = await Promise.all([
+    getOfferBySlugServer(slug),
+    getPublishedProductRecords(),
+  ]);
+  return (
+    <OfferPageClient
+      slug={slug}
+      initialOffer={offer}
+      initialProducts={productRecords.map((item) => item.product)}
+    />
+  );
+}
+
 export default async function OfferPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  return <OfferPageClient slug={slug} />;
+  return (
+    <Suspense fallback={<OfferPageClient slug={slug} />}>
+      <OfferContent slug={slug} />
+    </Suspense>
+  );
 }

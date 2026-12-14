@@ -2,6 +2,8 @@ export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.rcmankarnataka.shop"
 ).replace(/\/+$/, "");
 
+export const INDEXNOW_KEY = "8f4c2a8b7e1d5c3a90e6f4b2d817a391";
+
 export function getAbsoluteUrl(path = "/"): string {
   const cleanPath = path.startsWith("/") ? path : `/${path}`;
   return cleanPath === "/" ? SITE_URL : `${SITE_URL}${cleanPath}`;

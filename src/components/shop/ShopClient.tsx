@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Filter, Search, SlidersHorizontal, X } from "lucide-react";
 import { CATEGORIES } from "@/data/categories";
-import { useCatalogProducts } from "@/context/CatalogContext";
+import { useCatalogLoading, useCatalogProducts } from "@/context/CatalogContext";
 import type { CategorySlug, Product } from "@/types/catalog";
 import { ProductCard } from "@/components/ProductCard";
 import { QuickViewModal } from "@/components/QuickViewModal";
@@ -182,21 +182,37 @@ function ShopFilterPanel({
   );
 }
 
-export function ShopClient() {
-  const products = useCatalogProducts();
+function ShopSearchParamsSync({
+  onParamsChange,
+}: {
+  onParamsChange: (q: string | null, cat: string | null) => void;
+}) {
   const searchParams = useSearchParams();
-  const paramsKey = searchParams.toString();
-  const initialQuery = searchParams.get("q") ?? "";
-  const initialCatParam = searchParams.get("category");
-  const initialCategory: CategorySlug | "all" =
-    initialCatParam && CATEGORIES.some((c) => c.slug === initialCatParam)
-      ? (initialCatParam as CategorySlug)
-      : "all";
+  const q = searchParams.get("q");
+  const cat = searchParams.get("category");
 
-  const [prevParamsKey, setPrevParamsKey] = useState(paramsKey);
-  const [searchQuery, setSearchQuery] = useState(initialQuery);
+  useEffect(() => {
+    onParamsChange(q, cat);
+  }, [q, cat, onParamsChange]);
+
+  return null;
+}
+
+export function ShopClient({
+  initialProducts,
+}: {
+  initialProducts?: Product[];
+} = {}) {
+  const catalogProducts = useCatalogProducts();
+  const catalogLoading = useCatalogLoading();
+  const products =
+    !catalogLoading || !initialProducts?.length
+      ? catalogProducts
+      : initialProducts;
+
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<CategorySlug | "all">(
-    initialCategory
+    "all"
   );
   const [selectedTag, setSelectedTag] = useState<TagFilter>("all");
   const [priceBand, setPriceBand] = useState<PriceBand>("all");
@@ -207,15 +223,12 @@ export function ShopClient() {
     null
   );
 
-  if (paramsKey !== prevParamsKey) {
-    setPrevParamsKey(paramsKey);
-    const q = searchParams.get("q");
+  const handleParamsChange = useCallback((q: string | null, cat: string | null) => {
     if (q !== null) setSearchQuery(q);
-    const cat = searchParams.get("category");
     if (cat && CATEGORIES.some((c) => c.slug === cat)) {
       setSelectedCategory(cat as CategorySlug);
     }
-  }
+  }, []);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -277,6 +290,9 @@ export function ShopClient() {
 
   return (
     <div className="pt-20 bg-[#F5F2EC] text-[#111111] min-h-screen">
+      <Suspense fallback={null}>
+        <ShopSearchParamsSync onParamsChange={handleParamsChange} />
+      </Suspense>
       {/* Page Hero Header */}
       <section className="bg-[#111111] text-white py-14 sm:py-20 border-b border-white/10">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 flex flex-col lg:flex-row lg:items-end justify-between gap-6">

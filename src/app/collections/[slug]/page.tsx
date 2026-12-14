@@ -1,9 +1,14 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { CATEGORIES, getCategoryBySlug } from "@/data/categories";
 import { getProductsByCategory } from "@/data/products";
 import { CollectionClient } from "@/components/collections/CollectionClient";
 import { ManagedCollectionClient } from "@/components/collections/ManagedCollectionClient";
-import { getCategoryBySlugServer } from "@/lib/catalog-server";
+import {
+  getActiveCategoryRecords,
+  getCategoryBySlugServer,
+  getPublishedProductRecords,
+} from "@/lib/catalog-server";
 import { optimizeCloudinaryImageUrl } from "@/lib/cloudinary-media";
 import { truncateDescription } from "@/lib/seo";
 
@@ -61,6 +66,21 @@ export async function generateMetadata({
   };
 }
 
+async function ManagedCollectionContent({ slug }: { slug: string }) {
+  "use cache";
+  const [categoryRecords, productRecords] = await Promise.all([
+    getActiveCategoryRecords(),
+    getPublishedProductRecords(),
+  ]);
+  return (
+    <ManagedCollectionClient
+      slug={slug}
+      initialCategories={categoryRecords.map((item) => item.category)}
+      initialProducts={productRecords.map((item) => item.product)}
+    />
+  );
+}
+
 export default async function CollectionDetailPage({
   params,
 }: {
@@ -69,7 +89,11 @@ export default async function CollectionDetailPage({
   const { slug } = await params;
   const category = getCategoryBySlug(slug);
   if (!category) {
-    return <ManagedCollectionClient slug={slug} />;
+    return (
+      <Suspense fallback={<ManagedCollectionClient slug={slug} />}>
+        <ManagedCollectionContent slug={slug} />
+      </Suspense>
+    );
   }
 
   const products = getProductsByCategory(category.slug);

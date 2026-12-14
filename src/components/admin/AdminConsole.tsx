@@ -782,6 +782,16 @@ export function AdminConsole() {
     });
   };
 
+  const notifyIndexNow = useCallback((paths: string[]) => {
+    void fetch("/api/admin/indexnow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ urls: paths }),
+    }).catch(() => {
+      // Non-blocking search indexing notification
+    });
+  }, []);
+
   const saveProduct = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form || !supabase) return;
@@ -813,6 +823,13 @@ export function AdminConsole() {
       setError(result.error.message);
     } else {
       setMessage(id ? "Product changes saved." : "Product added to the catalogue.");
+      notifyIndexNow([
+        "/",
+        "/shop",
+        `/product/${encodeURIComponent(fields.slug)}`,
+        `/collections/${encodeURIComponent(fields.category_slug)}`,
+        "/sitemap.xml",
+      ]);
       setForm(null);
       const { data, error: reloadError } = await supabase
         .from("products")
@@ -951,6 +968,7 @@ export function AdminConsole() {
       setOffers((data ?? []) as OfferRow[]);
       setOfferForm(null);
       setMessage("Offer saved. Its banner links to the offer page.");
+      notifyIndexNow(["/", `/offers/${encodeURIComponent(slug)}`, "/sitemap.xml"]);
     }
     setOfferBusy(false);
   };
@@ -963,6 +981,7 @@ export function AdminConsole() {
       setOffers((current) => current.filter((item) => item.id !== offer.id));
       if (offerForm?.id === offer.id) setOfferForm(null);
       setMessage("Offer removed.");
+      notifyIndexNow(["/", `/offers/${encodeURIComponent(offer.slug)}`, "/sitemap.xml"]);
     }
   };
 
@@ -1077,6 +1096,12 @@ export function AdminConsole() {
       setCategories((data ?? []) as Category[]);
       setCategoryForm(null);
       setMessage(categoryForm.editingSlug ? "Taxonomy item updated." : "Taxonomy item added.");
+      notifyIndexNow([
+        "/",
+        "/collections",
+        `/collections/${encodeURIComponent(slug)}`,
+        "/sitemap.xml",
+      ]);
     }
     setCategoryBusy(false);
   };
@@ -1096,6 +1121,12 @@ export function AdminConsole() {
     else {
       setCategories((current) => current.filter((item) => item.slug !== category.slug));
       setMessage("Taxonomy item deleted.");
+      notifyIndexNow([
+        "/",
+        "/collections",
+        `/collections/${encodeURIComponent(category.slug)}`,
+        "/sitemap.xml",
+      ]);
     }
   };
 
@@ -1107,6 +1138,12 @@ export function AdminConsole() {
       setProducts((current) => current.filter((item) => item.id !== product.id));
       if (form?.id === product.id) setForm(null);
       setMessage("Product removed from the catalogue.");
+      notifyIndexNow([
+        "/",
+        "/shop",
+        `/product/${encodeURIComponent(product.slug)}`,
+        "/sitemap.xml",
+      ]);
     }
   };
 

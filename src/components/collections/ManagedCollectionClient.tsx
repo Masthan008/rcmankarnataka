@@ -5,11 +5,24 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import { useCatalogCategories, useCatalogLoading, useCatalogProducts } from "@/context/CatalogContext";
+import type { CatalogCategory, Product } from "@/types/catalog";
 
-export function ManagedCollectionClient({ slug }: { slug: string }) {
-  const categories = useCatalogCategories();
-  const products = useCatalogProducts();
+export function ManagedCollectionClient({
+  slug,
+  initialCategories = [],
+  initialProducts = [],
+}: {
+  slug: string;
+  initialCategories?: CatalogCategory[];
+  initialProducts?: Product[];
+}) {
+  const catalogCategories = useCatalogCategories();
+  const catalogProducts = useCatalogProducts();
   const loading = useCatalogLoading();
+  const categories =
+    !loading || initialCategories.length === 0 ? catalogCategories : initialCategories;
+  const products =
+    !loading || initialProducts.length === 0 ? catalogProducts : initialProducts;
   const category = categories.find((item) => item.slug === slug);
 
   if (!category && loading) {
