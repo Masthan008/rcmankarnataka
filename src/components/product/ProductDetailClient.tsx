@@ -7,6 +7,9 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   Check,
+  ChevronLeft,
+  ChevronRight,
+  LoaderCircle,
   Minus,
   Plus,
   ShoppingBag,
@@ -57,10 +60,13 @@ export function ProductDetailClient({
   );
 
   const isUnavailable = isProductSoldOut(product);
-  const activeImage =
-    product.images[selectedImageIdx] ??
-    product.images[0] ??
-    "/images/products/titan-monster-truck.jpg";
+  const galleryImages = product.images.length
+    ? product.images
+    : ["/images/products/titan-monster-truck.jpg"];
+  const safeImageIdx = Math.min(selectedImageIdx, galleryImages.length - 1);
+  const [loadedSlides, setLoadedSlides] = useState<Record<string, boolean>>({});
+  const activeSlideUrl = galleryImages[safeImageIdx];
+  const isActiveSlideLoaded = Boolean(loadedSlides[activeSlideUrl]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isZoomed) return;
@@ -145,6 +151,7 @@ export function ProductDetailClient({
             ) : showVideo && product.video ? (
               <div className="relative aspect-[4/3] bg-black border border-[#111111]/15 overflow-hidden">
                 <video
+                  key={product.video}
                   className="w-full h-full object-contain"
                   src={product.video}
                   controls
@@ -169,22 +176,83 @@ export function ProductDetailClient({
               onClick={() => setIsZoomed((z) => !z)}
               className="relative aspect-[4/3] bg-[#ECE8DF] border border-[#111111]/15 overflow-hidden cursor-zoom-in"
             >
-              <Image
-                src={activeImage}
-                alt={`${product.name} — view ${selectedImageIdx + 1}`}
-                fill
-                priority
-                className="object-cover transition-transform duration-200 ease-out"
-                style={{
-                  objectFit: product.imageFit ?? "cover",
-                  objectPosition: product.imagePosition ?? "center",
-                  transform: isZoomed ? "scale(1.65)" : "scale(1)",
-                  transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
-                }}
-                sizes="(max-width: 1024px) 100vw, 58vw"
-              />
+              {galleryImages.map((img, idx) => {
+                const isActive = idx === safeImageIdx;
+                return (
+                  <Image
+                    key={`${img}-${idx}`}
+                    src={img}
+                    alt={`${product.name} — view ${idx + 1}`}
+                    fill
+                    priority={idx === 0}
+                    loading="eager"
+                    onLoad={() =>
+                      setLoadedSlides((prev) =>
+                        prev[img] ? prev : { ...prev, [img]: true }
+                      )
+                    }
+                    className={`object-cover transition-opacity duration-150 ease-out ${
+                      isActive
+                        ? "opacity-100 z-[1]"
+                        : "opacity-0 pointer-events-none z-0"
+                    }`}
+                    style={{
+                      objectFit: product.imageFit ?? "cover",
+                      objectPosition: product.imagePosition ?? "center",
+                      transform: isActive && isZoomed ? "scale(1.65)" : "scale(1)",
+                      transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                      transition: isActive
+                        ? "opacity 150ms ease-out, transform 200ms ease-out"
+                        : "opacity 150ms ease-out",
+                    }}
+                    sizes="(max-width: 1024px) 100vw, 58vw"
+                  />
+                );
+              })}
+
+              {!isActiveSlideLoaded && (
+                <div className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-[#ECE8DF]/40">
+                  <span className="inline-flex items-center gap-2 bg-white/95 px-3 py-1.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] text-[#111111] shadow-sm">
+                    <LoaderCircle className="w-3.5 h-3.5 animate-spin text-[#E52B20]" />
+                    Loading…
+                  </span>
+                </div>
+              )}
+
+              {galleryImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous product image"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedImageIdx(
+                        (safeImageIdx - 1 + galleryImages.length) %
+                          galleryImages.length
+                      );
+                    }}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 z-[3] bg-white/90 hover:bg-[#111111] hover:text-white text-[#111111] p-2 border border-[#111111]/15 transition-colors cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next product image"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedImageIdx(
+                        (safeImageIdx + 1) % galleryImages.length
+                      );
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-[3] bg-white/90 hover:bg-[#111111] hover:text-white text-[#111111] p-2 border border-[#111111]/15 transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+
               {tagLabel && (
-                <div className="absolute top-3.5 left-3.5 bg-[#E52B20] text-white px-3 py-1 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em]">
+                <div className="absolute top-3.5 left-3.5 z-[3] bg-[#E52B20] text-white px-3 py-1 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em]">
                   {tagLabel}
                 </div>
               )}
@@ -195,13 +263,13 @@ export function ProductDetailClient({
                     e.stopPropagation();
                     setVideoOverride(true);
                   }}
-                  className="absolute bottom-3.5 left-3.5 bg-[#111111]/90 hover:bg-[#E52B20] text-white px-3.5 py-2 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="absolute bottom-3.5 left-3.5 z-[3] bg-[#111111]/90 hover:bg-[#E52B20] text-white px-3.5 py-2 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.14em] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>Watch Product Video</span>
                 </button>
               )}
-              <div className="absolute bottom-3.5 right-3.5 bg-white/90 text-[#111111] px-3 py-1.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.12em] inline-flex items-center gap-1.5 pointer-events-none">
+              <div className="absolute bottom-3.5 right-3.5 z-[3] bg-white/90 text-[#111111] px-3 py-1.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.12em] inline-flex items-center gap-1.5 pointer-events-none">
                 <ZoomIn className="w-3.5 h-3.5" />
                 <span>{isZoomed ? "Zoom Active" : "Hover or Tap to Zoom"}</span>
               </div>
@@ -209,14 +277,14 @@ export function ProductDetailClient({
 
             {!isUnavailable && (
               <div className="grid grid-cols-4 sm:grid-cols-5 gap-3">
-                {product.images.map((img, idx) => (
+                {galleryImages.map((img, idx) => (
                   <button
                     key={`${img}-${idx}`}
                     type="button"
                     onClick={() => { setSelectedImageIdx(idx); setVideoOverride(false); }}
                     aria-label={`Select product image ${idx + 1}`}
                     className={`relative aspect-[4/3] bg-[#ECE8DF] overflow-hidden border-2 transition-colors cursor-pointer ${
-                      selectedImageIdx === idx && !showVideo
+                      safeImageIdx === idx && !showVideo
                         ? "border-[#E52B20]"
                         : "border-[#111111]/15 hover:border-[#111111]"
                     }`}

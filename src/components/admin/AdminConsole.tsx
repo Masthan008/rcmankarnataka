@@ -10,6 +10,8 @@ import {
   LoaderCircle,
   LogOut,
   Plus,
+  RotateCcw,
+  RotateCw,
   Search,
   Save,
   Star,
@@ -19,6 +21,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { createOptionalClient } from "@/lib/supabase/client";
+import {
+  getCloudinaryVideoRotation,
+  isCloudinaryUrl,
+  normalizeCloudinaryVideoUrl,
+  optimizeCloudinaryImageUrl,
+  setCloudinaryVideoRotation,
+  stepVideoRotation,
+} from "@/lib/cloudinary-media";
 
 type Category = {
   slug: string;
@@ -214,18 +224,6 @@ function editProduct(product: ProductRow): ProductForm {
   };
 }
 
-function normalizeCloudinaryVideoUrl(secureUrl: string, format?: string): string {
-  const lowerFormat = (format ?? "").toLowerCase();
-  if (lowerFormat === "mp4" || lowerFormat === "webm") {
-    return secureUrl;
-  }
-  if (secureUrl.includes("/video/upload/")) {
-    return secureUrl
-      .replace("/video/upload/", "/video/upload/f_mp4,q_auto/")
-      .replace(/\.[^/.?#]+(\?.*)?$/, ".mp4$1");
-  }
-  return secureUrl;
-}
 
 function uploadWithProgress(
   url: string,
@@ -348,6 +346,7 @@ export function AdminConsole() {
   const [coverProgress, setCoverProgress] = useState<number | null>(null);
   const [imageProgress, setImageProgress] = useState<number | null>(null);
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const [loadedVideoUrl, setLoadedVideoUrl] = useState<string | null>(null);
 
   const formRef = useRef<HTMLFormElement>(null);
   const offerFormRef = useRef<HTMLFormElement>(null);
@@ -1290,7 +1289,7 @@ export function AdminConsole() {
                     </div>
                   ) : coverImage ? (
                     <img
-                      src={coverImage}
+                      src={optimizeCloudinaryImageUrl(coverImage, 800)}
                       alt={form.name ? `${form.name} main cover` : "Main cover image"}
                       className="h-full w-full"
                       style={{ objectFit: form.image_fit, objectPosition: form.image_position }}
@@ -1551,7 +1550,7 @@ export function AdminConsole() {
                         }`}
                       >
                         <img
-                          src={image}
+                          src={optimizeCloudinaryImageUrl(image, 400)}
                           alt={`Product image ${index + 1}`}
                           className="h-full w-full object-cover"
                         />
@@ -1630,14 +1629,78 @@ export function AdminConsole() {
 
                 {form.video_url ? (
                   <div className="mt-4">
-                    <video
-                      key={form.video_url}
-                      src={form.video_url}
-                      controls
-                      preload="metadata"
-                      playsInline
-                      className="aspect-video w-full bg-black"
-                    />
+                    <div className="relative bg-black">
+                      <video
+                        key={form.video_url}
+                        src={form.video_url}
+                        controls
+                        preload="metadata"
+                        playsInline
+                        onLoadedData={() => setLoadedVideoUrl(form.video_url)}
+                        onError={() => setLoadedVideoUrl(form.video_url)}
+                        className="aspect-video w-full bg-black object-contain"
+                      />
+                      {loadedVideoUrl !== form.video_url && (
+                        <div className="pointer-events-none absolute top-3 right-3 inline-flex items-center gap-1.5 bg-black/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white">
+                          <LoaderCircle className="h-3 w-3 animate-spin" />
+                          Loading preview…
+                        </div>
+                      )}
+                    </div>
+
+                    {isCloudinaryUrl(form.video_url, "video") && (() => {
+                      const currentAngle = getCloudinaryVideoRotation(form.video_url);
+                      const applyAngle = (nextAngle: 0 | 90 | 180 | 270) => {
+                        if (!form.video_url) return;
+                        const updated = setCloudinaryVideoRotation(form.video_url, nextAngle);
+                        updateForm("video_url", updated);
+                        setMessage(
+                          nextAngle === 0
+                            ? "Video rotation reset to 0°. Click Save Product to save."
+                            : `Video rotated to ${nextAngle}°. Wait for preview to load, then click Save Product.`
+                        );
+                      };
+                      return (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border border-black/10 bg-[#F5F2EC] p-2.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-black/65">
+                            Video orientation: {currentAngle}°
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => applyAngle(stepVideoRotation(currentAngle, -90))}
+                              className="inline-flex items-center gap-1 border border-black/15 bg-white px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#111111] hover:border-[#111111] cursor-pointer"
+                            >
+                              <RotateCcw className="h-3 w-3" /> Rotate Left 90°
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyAngle(stepVideoRotation(currentAngle, 90))}
+                              className="inline-flex items-center gap-1 border border-black/15 bg-white px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#111111] hover:border-[#111111] cursor-pointer"
+                            >
+                              <RotateCw className="h-3 w-3" /> Rotate Right 90°
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyAngle(stepVideoRotation(currentAngle, 180))}
+                              className="border border-black/15 bg-white px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#111111] hover:border-[#111111] cursor-pointer"
+                            >
+                              Flip 180°
+                            </button>
+                            {currentAngle !== 0 && (
+                              <button
+                                type="button"
+                                onClick={() => applyAngle(0)}
+                                className="border border-black/15 bg-white px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-black/60 hover:text-black cursor-pointer"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     <button
                       type="button"
                       onClick={() => {
@@ -1849,7 +1912,7 @@ export function AdminConsole() {
                         </div>
                       ) : product.images?.[0] ? (
                         <img
-                          src={product.images[0]}
+                          src={optimizeCloudinaryImageUrl(product.images[0], 320)}
                           alt={product.name}
                           className="h-full w-full object-cover"
                         />
@@ -1983,7 +2046,7 @@ export function AdminConsole() {
                 <div>
                   <p className="mb-2 text-[10px] uppercase tracking-wider text-black/55">Card image</p>
                   <div className="relative aspect-[16/5] overflow-hidden border border-black/15 bg-[#ECE8DF]">
-                    {categoryForm.image_url ? <img src={categoryForm.image_url} alt="Category preview" className="h-full w-full" style={{ objectFit: categoryForm.image_fit, objectPosition: categoryForm.image_position }} /> : <div className="grid h-full place-items-center text-xs uppercase tracking-wider text-black/40">Optional image</div>}
+                    {categoryForm.image_url ? <img src={optimizeCloudinaryImageUrl(categoryForm.image_url, 800)} alt="Category preview" className="h-full w-full" style={{ objectFit: categoryForm.image_fit, objectPosition: categoryForm.image_position }} /> : <div className="grid h-full place-items-center text-xs uppercase tracking-wider text-black/40">Optional image</div>}
                   </div>
                   <label className="mt-2 inline-flex cursor-pointer items-center gap-2 bg-[#111111] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20]">
                     <ImagePlus className="h-4 w-4" /> {categoryImageBusy ? "Uploading…" : "Upload image"}
@@ -2119,7 +2182,7 @@ export function AdminConsole() {
                     <p className="mb-2 text-[10px] uppercase tracking-wider text-black/55">Offer banner image</p>
                     <div className="relative aspect-[16/8] overflow-hidden border border-black/15 bg-[#ECE8DF]">
                       {offerForm.image_url ? (
-                        <img src={offerForm.image_url} alt="Offer banner preview" className="h-full w-full" style={{ objectFit: offerForm.image_fit, objectPosition: offerForm.image_position }} />
+                        <img src={optimizeCloudinaryImageUrl(offerForm.image_url, 800)} alt="Offer banner preview" className="h-full w-full" style={{ objectFit: offerForm.image_fit, objectPosition: offerForm.image_position }} />
                       ) : (
                         <div className="grid h-full place-items-center text-xs uppercase tracking-wider text-black/40">Upload a banner image</div>
                       )}
@@ -2191,7 +2254,7 @@ export function AdminConsole() {
               {offers.map((offer) => (
                 <div key={offer.id} className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
                   <div className="h-20 w-36 shrink-0 overflow-hidden border border-black/10 bg-[#ECE8DF]">
-                    <img src={offer.image_url} alt="" className="h-full w-full object-cover" />
+                    <img src={optimizeCloudinaryImageUrl(offer.image_url, 320)} alt="" className="h-full w-full object-cover" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
