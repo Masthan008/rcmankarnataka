@@ -59,15 +59,15 @@ export function OfferPageClient({ slug }: { slug: string }) {
 
   return (
     <main className="min-h-screen bg-[#F5F2EC] pt-20 text-[#111111]">
-      <section className="bg-[#080808] px-4 py-8 sm:px-8 sm:py-12 lg:px-12 border-b border-white/10">
-        <div className="mx-auto max-w-[1120px]">
-          <div className="relative aspect-[3/2] w-full overflow-hidden border border-white/15 bg-[#080808] shadow-[0_24px_60px_rgba(0,0,0,0.55)]">
+      <section className="bg-[#080808] px-4 py-6 sm:px-8 sm:py-8 lg:px-12 border-b border-white/10">
+        <div className="mx-auto max-w-3xl">
+          <div className="relative h-60 w-full overflow-hidden border border-white/15 bg-[#080808] shadow-[0_18px_45px_rgba(0,0,0,0.5)] sm:h-72 md:h-80">
             <Image
               src={offer.imageUrl}
               alt={offer.title}
               fill
               priority
-              sizes="(max-width: 1120px) 100vw, 1120px"
+              sizes="(max-width: 768px) 100vw, 768px"
               className="object-cover"
               style={{
                 objectFit: offer.imageFit ?? "contain",
@@ -79,21 +79,21 @@ export function OfferPageClient({ slug }: { slug: string }) {
       </section>
 
       <section className="bg-white border-b border-[#111111]/10">
-        <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-8 sm:py-12 lg:px-12">
+        <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8 lg:px-12">
           <Link
             href="/"
-            className="mb-5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#555555] hover:text-[#E52B20]"
+            className="mb-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#555555] hover:text-[#E52B20]"
           >
             <ArrowLeft className="h-4 w-4" /> Back to home
           </Link>
-          <p className="mb-2 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E52B20]">
+          <p className="mb-1.5 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E52B20]">
             RC Man Karnataka Offer
           </p>
-          <h1 className="max-w-4xl font-[family-name:var(--font-bebas-neue)] text-5xl uppercase leading-[0.92] text-[#111111] sm:text-7xl">
+          <h1 className="max-w-4xl font-[family-name:var(--font-bebas-neue)] text-4xl uppercase leading-[0.95] text-[#111111] sm:text-6xl">
             {offer.title}
           </h1>
           {offer.subtitle && (
-            <p className="mt-4 max-w-3xl text-sm leading-relaxed text-[#4A4A4A] sm:text-base">
+            <p className="mt-3 max-w-3xl text-sm leading-relaxed text-[#4A4A4A] sm:text-base">
               {offer.subtitle}
             </p>
           )}

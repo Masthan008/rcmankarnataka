@@ -293,12 +293,14 @@ export function HomeClient() {
       {offers.length > 0 && (
         <section
           aria-label="Current offers"
-          className="bg-[#F5F2EC] px-4 py-12 sm:px-8 sm:py-16 lg:px-12 border-b border-[#111111]/10"
+          className="bg-[#F5F2EC] px-4 py-8 sm:px-8 lg:px-12 border-b border-[#111111]/10"
         >
           <div
-            className={`mx-auto grid gap-8 ${
+            className={`mx-auto grid gap-5 ${
               offers.length === 1
-                ? "max-w-[1120px] grid-cols-1"
+                ? "max-w-2xl grid-cols-1"
+                : offers.length >= 3
+                ? "max-w-[1440px] sm:grid-cols-2 lg:grid-cols-3"
                 : "max-w-[1440px] sm:grid-cols-2"
             }`}
           >
@@ -306,19 +308,19 @@ export function HomeClient() {
               <Link
                 key={offer.id}
                 href={`/offers/${encodeURIComponent(offer.slug)}`}
-                className="group block overflow-hidden border-2 border-[#111111]/15 bg-white text-[#111111] shadow-[0_18px_45px_rgba(17,17,17,0.08)] transition-all duration-300 hover:border-[#E52B20] hover:shadow-[0_24px_55px_rgba(229,43,32,0.14)]"
+                className="group flex h-full flex-col overflow-hidden border border-[#111111]/15 bg-white text-[#111111] shadow-[0_12px_30px_rgba(17,17,17,0.07)] transition-all duration-300 hover:border-[#E52B20] hover:shadow-[0_16px_36px_rgba(229,43,32,0.14)]"
               >
-                <div className="relative aspect-[3/2] w-full overflow-hidden bg-[#080808] border-b border-[#111111]/10">
+                <div className="relative h-56 w-full overflow-hidden bg-[#080808] border-b border-[#111111]/10 sm:h-64 md:h-72">
                   <Image
                     src={offer.imageUrl}
                     alt={offer.title}
                     fill
                     sizes={
                       offers.length === 1
-                        ? "(max-width: 1120px) 100vw, 1120px"
+                        ? "(max-width: 768px) 100vw, 672px"
                         : "(max-width: 640px) 100vw, 50vw"
                     }
-                    className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
+                    className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
                     style={{
                       objectFit: offer.imageFit ?? "contain",
                       objectPosition: offer.imagePosition ?? "center",
@@ -326,30 +328,24 @@ export function HomeClient() {
                   />
                 </div>
 
-                <div
-                  className={`p-6 sm:p-8 ${
-                    offers.length === 1
-                      ? "lg:p-10 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6"
-                      : "flex flex-col justify-between gap-5"
-                  }`}
-                >
-                  <div className="max-w-2xl">
+                <div className="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
+                  <div>
                     <span className="inline-flex items-center gap-2 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E52B20]">
-                      <span className="h-[2px] w-5 bg-[#FF8500]" />
+                      <span className="h-[2px] w-4 bg-[#FF8500]" />
                       Limited Offer
                     </span>
-                    <h2 className="mt-3 font-[family-name:var(--font-bebas-neue)] text-4xl uppercase leading-[0.95] text-[#111111] sm:text-5xl">
+                    <h2 className="mt-2 font-[family-name:var(--font-bebas-neue)] text-3xl uppercase leading-[0.95] text-[#111111] sm:text-4xl">
                       {offer.title}
                     </h2>
                     {offer.subtitle && (
-                      <p className="mt-3 text-sm sm:text-base leading-relaxed text-[#4A4A4A]">
+                      <p className="mt-2 text-xs leading-relaxed text-[#4A4A4A] sm:text-sm">
                         {offer.subtitle}
                       </p>
                     )}
                   </div>
 
-                  <span className="inline-flex w-fit shrink-0 items-center gap-2.5 bg-[#E52B20] px-6 py-3.5 font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.16em] text-white transition-colors group-hover:bg-[#FF8500]">
-                    Explore Offer <ArrowRight className="h-4 w-4" />
+                  <span className="inline-flex w-fit items-center gap-2 bg-[#E52B20] px-4 py-2.5 font-[family-name:var(--font-space-grotesk)] text-[10px] font-semibold uppercase tracking-[0.16em] text-white transition-colors group-hover:bg-[#FF8500]">
+                    Explore Offer <ArrowRight className="h-3.5 w-3.5" />
                   </span>
                 </div>
               </Link>
