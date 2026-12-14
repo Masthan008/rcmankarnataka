@@ -295,36 +295,21 @@ export function HomeClient() {
           aria-label="Current offers"
           className="bg-[#F5F2EC] px-4 py-8 sm:px-8 lg:px-12 border-b border-[#111111]/10"
         >
-          <div
-            className={`mx-auto grid gap-5 ${
-              offers.length === 1
-                ? "max-w-2xl grid-cols-1"
-                : offers.length >= 3
-                ? "max-w-[1440px] sm:grid-cols-2 lg:grid-cols-3"
-                : "max-w-[1440px] sm:grid-cols-2"
-            }`}
-          >
+          <div className="mx-auto grid max-w-[1440px] gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {offers.map((offer) => (
               <Link
                 key={offer.id}
                 href={`/offers/${encodeURIComponent(offer.slug)}`}
                 className="group flex h-full flex-col overflow-hidden border border-[#111111]/15 bg-white text-[#111111] shadow-[0_12px_30px_rgba(17,17,17,0.07)] transition-all duration-300 hover:border-[#E52B20] hover:shadow-[0_16px_36px_rgba(229,43,32,0.14)]"
               >
-                <div className="relative h-56 w-full overflow-hidden bg-[#080808] border-b border-[#111111]/10 sm:h-64 md:h-72">
+                <div className="w-full overflow-hidden border-b border-[#111111]/10 bg-white">
                   <Image
                     src={offer.imageUrl}
                     alt={offer.title}
-                    fill
-                    sizes={
-                      offers.length === 1
-                        ? "(max-width: 768px) 100vw, 672px"
-                        : "(max-width: 640px) 100vw, 50vw"
-                    }
-                    className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-                    style={{
-                      objectFit: offer.imageFit ?? "contain",
-                      objectPosition: offer.imagePosition ?? "center",
-                    }}
+                    width={1536}
+                    height={1024}
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    className="block h-auto w-full transition-transform duration-700 group-hover:scale-[1.02]"
                   />
                 </div>
 

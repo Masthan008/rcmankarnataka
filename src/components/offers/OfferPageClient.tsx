@@ -60,19 +60,16 @@ export function OfferPageClient({ slug }: { slug: string }) {
   return (
     <main className="min-h-screen bg-[#F5F2EC] pt-20 text-[#111111]">
       <section className="bg-[#080808] px-4 py-6 sm:px-8 sm:py-8 lg:px-12 border-b border-white/10">
-        <div className="mx-auto max-w-3xl">
-          <div className="relative h-60 w-full overflow-hidden border border-white/15 bg-[#080808] shadow-[0_18px_45px_rgba(0,0,0,0.5)] sm:h-72 md:h-80">
+        <div className="mx-auto max-w-[1440px]">
+          <div className="max-w-xl overflow-hidden border border-white/15 bg-[#080808] shadow-[0_18px_45px_rgba(0,0,0,0.5)]">
             <Image
               src={offer.imageUrl}
               alt={offer.title}
-              fill
+              width={1536}
+              height={1024}
               priority
-              sizes="(max-width: 768px) 100vw, 768px"
-              className="object-cover"
-              style={{
-                objectFit: offer.imageFit ?? "contain",
-                objectPosition: offer.imagePosition ?? "center",
-              }}
+              sizes="(max-width: 640px) 100vw, 576px"
+              className="block h-auto w-full"
             />
           </div>
         </div>
