@@ -10,6 +10,13 @@ export const metadata: Metadata = {
   title: "About",
   description:
     "The passion behind every RC drive — discover RC Man Karnataka's editorial story, driving styles, and RC car collections.",
+  alternates: { canonical: "/about" },
+  openGraph: {
+    title: "About RC Man Karnataka",
+    description:
+      "Discover RC Man Karnataka's story, driving experiences, and remote-control car collections.",
+    url: "/about",
+  },
 };
 
 const DRIVING_EXPERIENCES = [

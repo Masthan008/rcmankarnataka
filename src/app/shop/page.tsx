@@ -6,6 +6,13 @@ export const metadata: Metadata = {
   title: "Shop All RC Cars",
   description:
     "Browse RC Man Karnataka's RC car catalogue across monster trucks, off-road buggies, drift cars, racing cars, crawlers, and stunt rigs.",
+  alternates: { canonical: "/shop" },
+  openGraph: {
+    title: "Shop All RC Cars | RC Man Karnataka",
+    description:
+      "Explore RC crawlers, monster trucks, drift cars, off-road buggies, stunt rigs, and RC construction models.",
+    url: "/shop",
+  },
 };
 
 export default function ShopPage() {
