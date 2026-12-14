@@ -293,35 +293,62 @@ export function HomeClient() {
       {offers.length > 0 && (
         <section
           aria-label="Current offers"
-          className="bg-[#F5F2EC] px-4 py-8 sm:px-8 lg:px-12"
+          className="bg-[#F5F2EC] px-4 py-12 sm:px-8 sm:py-16 lg:px-12 border-b border-[#111111]/10"
         >
-          <div className="mx-auto grid max-w-[1440px] gap-4 sm:grid-cols-2">
+          <div
+            className={`mx-auto grid gap-8 ${
+              offers.length === 1
+                ? "max-w-[1120px] grid-cols-1"
+                : "max-w-[1440px] sm:grid-cols-2"
+            }`}
+          >
             {offers.map((offer) => (
               <Link
                 key={offer.id}
                 href={`/offers/${encodeURIComponent(offer.slug)}`}
-                className="group relative flex min-h-64 items-end overflow-hidden bg-[#111111] text-white"
+                className="group block overflow-hidden border-2 border-[#111111]/15 bg-white text-[#111111] shadow-[0_18px_45px_rgba(17,17,17,0.08)] transition-all duration-300 hover:border-[#E52B20] hover:shadow-[0_24px_55px_rgba(229,43,32,0.14)]"
               >
-                <Image
-                  src={offer.imageUrl}
-                  alt={offer.title}
-                  fill
-                  sizes="(max-width: 640px) 100vw, 50vw"
-                  className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  style={{ objectFit: offer.imageFit, objectPosition: offer.imagePosition }}
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/45 to-black/10" />
-                <div className="relative z-10 max-w-xl p-6 sm:p-8">
-                  <span className="mb-2 block font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.2em] text-[#FF8500]">
-                    Limited Offer
-                  </span>
-                  <h2 className="font-[family-name:var(--font-bebas-neue)] text-4xl uppercase leading-none sm:text-5xl">
-                    {offer.title}
-                  </h2>
-                  {offer.subtitle && (
-                    <p className="mt-2 max-w-lg text-sm text-white/80">{offer.subtitle}</p>
-                  )}
-                  <span className="mt-5 inline-flex items-center gap-2 bg-[#E52B20] px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors group-hover:bg-[#FF8500]">
+                <div className="relative aspect-[3/2] w-full overflow-hidden bg-[#080808] border-b border-[#111111]/10">
+                  <Image
+                    src={offer.imageUrl}
+                    alt={offer.title}
+                    fill
+                    sizes={
+                      offers.length === 1
+                        ? "(max-width: 1120px) 100vw, 1120px"
+                        : "(max-width: 640px) 100vw, 50vw"
+                    }
+                    className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
+                    style={{
+                      objectFit: offer.imageFit ?? "contain",
+                      objectPosition: offer.imagePosition ?? "center",
+                    }}
+                  />
+                </div>
+
+                <div
+                  className={`p-6 sm:p-8 ${
+                    offers.length === 1
+                      ? "lg:p-10 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6"
+                      : "flex flex-col justify-between gap-5"
+                  }`}
+                >
+                  <div className="max-w-2xl">
+                    <span className="inline-flex items-center gap-2 font-[family-name:var(--font-ibm-plex-mono)] text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E52B20]">
+                      <span className="h-[2px] w-5 bg-[#FF8500]" />
+                      Limited Offer
+                    </span>
+                    <h2 className="mt-3 font-[family-name:var(--font-bebas-neue)] text-4xl uppercase leading-[0.95] text-[#111111] sm:text-5xl">
+                      {offer.title}
+                    </h2>
+                    {offer.subtitle && (
+                      <p className="mt-3 text-sm sm:text-base leading-relaxed text-[#4A4A4A]">
+                        {offer.subtitle}
+                      </p>
+                    )}
+                  </div>
+
+                  <span className="inline-flex w-fit shrink-0 items-center gap-2.5 bg-[#E52B20] px-6 py-3.5 font-[family-name:var(--font-space-grotesk)] text-xs font-semibold uppercase tracking-[0.16em] text-white transition-colors group-hover:bg-[#FF8500]">
                     Explore Offer <ArrowRight className="h-4 w-4" />
                   </span>
                 </div>
