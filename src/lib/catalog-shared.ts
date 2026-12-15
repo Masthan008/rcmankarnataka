@@ -23,6 +23,11 @@ export type ProductRow = {
   description: string;
   highlights: string[];
   specs: ProductSpecs;
+  refund_available?: boolean | null;
+  return_window_days?: number | null;
+  shipping_fee?: number | null;
+  dispatch_days_max?: number | null;
+  delivery_days_max?: number | null;
   created_at: string;
 };
 
@@ -88,6 +93,14 @@ export function mapProductRow(row: ProductRow): Product {
     description: row.description,
     highlights: row.highlights ?? [],
     specs: row.specs,
+    refundAvailable: Boolean(row.refund_available ?? false),
+    returnWindowDays:
+      row.return_window_days == null ? 7 : Number(row.return_window_days),
+    shippingFee: row.shipping_fee == null ? 0 : Number(row.shipping_fee),
+    dispatchDaysMax:
+      row.dispatch_days_max == null ? 2 : Number(row.dispatch_days_max),
+    deliveryDaysMax:
+      row.delivery_days_max == null ? 7 : Number(row.delivery_days_max),
     createdAt: row.created_at,
   };
 }

@@ -2,7 +2,7 @@ import { cacheLife } from "next/cache";
 import { CATEGORIES } from "@/data/categories";
 import { PRODUCTS } from "@/data/products";
 import { mapProductRow, type ProductRow } from "@/lib/catalog-shared";
-import type { CatalogCategory, Offer, Product } from "@/types/catalog";
+import type { CatalogCategory, Offer, Product, ProductReview } from "@/types/catalog";
 
 type ProductServerRecord = {
   product: Product;
@@ -197,4 +197,41 @@ export async function getOfferBySlugServer(slug: string): Promise<Offer | null> 
 
   const records = await getActiveOfferRecords();
   return records.find((item) => item.offer.slug === slug)?.offer ?? null;
+}
+
+export async function getProductReviewsServer(
+  productId: string
+): Promise<ProductReview[]> {
+  "use cache";
+  cacheLife("minutes");
+
+  if (!productId) return [];
+
+  const rows = await fetchSupabaseTable<{
+    id: string;
+    product_id: string;
+    author_name: string;
+    rating: number;
+    title: string | null;
+    comment: string | null;
+    review_date: string;
+    is_published: boolean;
+  }>(
+    `product_reviews?select=id,product_id,author_name,rating,title,comment,review_date,is_published&product_id=eq.${encodeURIComponent(
+      productId
+    )}&is_published=eq.true&order=review_date.desc,created_at.desc`
+  );
+
+  if (!rows) return [];
+
+  return rows.map((row) => ({
+    id: String(row.id),
+    productId: String(row.product_id),
+    authorName: String(row.author_name),
+    rating: Math.max(1, Math.min(5, Number(row.rating ?? 5))),
+    title: String(row.title ?? ""),
+    comment: String(row.comment ?? ""),
+    reviewDate: String(row.review_date),
+    isPublished: Boolean(row.is_published),
+  }));
 }

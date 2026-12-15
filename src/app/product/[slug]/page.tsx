@@ -4,6 +4,7 @@ import { getProductBySlug } from "@/data/products";
 import { ProductRoute } from "@/components/product/ProductRoute";
 import {
   getProductBySlugServer,
+  getProductReviewsServer,
   getPublishedProductRecords,
 } from "@/lib/catalog-server";
 import { isProductSoldOut } from "@/lib/catalog-shared";
@@ -75,13 +76,44 @@ async function ProductContent({ slug }: { slug: string }) {
     return <ProductRoute slug={slug} />;
   }
 
-  const relatedProducts = records
-    .map((item) => item.product)
-    .filter((item) => item.category === product.category && item.slug !== product.slug)
-    .slice(0, 4);
+  const [relatedProducts, reviews] = [
+    records
+      .map((item) => item.product)
+      .filter((item) => item.category === product.category && item.slug !== product.slug)
+      .slice(0, 4),
+    await getProductReviewsServer(product.id),
+  ];
 
   const productUrl = getAbsoluteUrl(`/product/${encodeURIComponent(product.slug)}`);
   const isSoldOut = isProductSoldOut(product);
+  const returnPolicy = product.refundAvailable
+    ? {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "IN",
+        returnPolicyCategory:
+          "https://schema.org/MerchantReturnFiniteReturnWindow",
+        merchantReturnDays: product.returnWindowDays ?? 7,
+        returnMethod: "https://schema.org/ReturnByMail",
+        returnFees: "https://schema.org/FreeReturn",
+        merchantReturnLink: getAbsoluteUrl("/shipping-returns"),
+      }
+    : {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "IN",
+        returnPolicyCategory:
+          "https://schema.org/MerchantReturnNotPermitted",
+        merchantReturnLink: getAbsoluteUrl("/shipping-returns"),
+      };
+
+  const avgRating =
+    reviews.length > 0
+      ? Number(
+          (
+            reviews.reduce((sum, item) => sum + item.rating, 0) / reviews.length
+          ).toFixed(1)
+        )
+      : null;
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -97,6 +129,33 @@ async function ProductContent({ slug }: { slug: string }) {
       "@type": "Brand",
       name: "RC Man Karnataka",
     },
+    ...(avgRating !== null
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: avgRating,
+            reviewCount: reviews.length,
+            bestRating: 5,
+            worstRating: 1,
+          },
+          review: reviews.map((rev) => ({
+            "@type": "Review",
+            author: {
+              "@type": "Person",
+              name: rev.authorName,
+            },
+            datePublished: rev.reviewDate,
+            ...(rev.title ? { name: rev.title } : {}),
+            reviewBody: rev.comment || rev.title || `${rev.rating} out of 5 stars`,
+            reviewRating: {
+              "@type": "Rating",
+              ratingValue: rev.rating,
+              bestRating: 5,
+              worstRating: 1,
+            },
+          })),
+        }
+      : {}),
     offers: {
       "@type": "Offer",
       url: productUrl,
@@ -109,6 +168,34 @@ async function ProductContent({ slug }: { slug: string }) {
         "@type": "Organization",
         name: "RC Man Karnataka",
       },
+      shippingDetails: {
+        "@type": "OfferShippingDetails",
+        shippingRate: {
+          "@type": "MonetaryAmount",
+          value: product.shippingFee ?? 0,
+          currency: "INR",
+        },
+        shippingDestination: {
+          "@type": "DefinedRegion",
+          addressCountry: "IN",
+        },
+        deliveryTime: {
+          "@type": "ShippingDeliveryTime",
+          handlingTime: {
+            "@type": "QuantitativeValue",
+            minValue: 0,
+            maxValue: product.dispatchDaysMax ?? 2,
+            unitCode: "DAY",
+          },
+          transitTime: {
+            "@type": "QuantitativeValue",
+            minValue: 1,
+            maxValue: product.deliveryDaysMax ?? 7,
+            unitCode: "DAY",
+          },
+        },
+      },
+      hasMerchantReturnPolicy: returnPolicy,
     },
   };
 
@@ -122,6 +209,7 @@ async function ProductContent({ slug }: { slug: string }) {
         slug={slug}
         initialProduct={product}
         initialRelatedProducts={relatedProducts}
+        initialReviews={reviews}
       />
     </>
   );

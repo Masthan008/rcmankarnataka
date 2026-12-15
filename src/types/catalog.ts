@@ -37,7 +37,23 @@ export interface Product {
   description: string;
   highlights: string[];
   specs: ProductSpecs;
+  refundAvailable?: boolean;
+  returnWindowDays?: number;
+  shippingFee?: number;
+  dispatchDaysMax?: number;
+  deliveryDaysMax?: number;
   createdAt: string;
+}
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  authorName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  reviewDate: string;
+  isPublished: boolean;
 }
 
 export interface Offer {

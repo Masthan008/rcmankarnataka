@@ -83,9 +83,29 @@ type ProductRow = {
   description: string;
   highlights: string[];
   specs: Record<string, unknown>;
+  refund_available?: boolean;
+  return_window_days?: number;
+  shipping_fee?: number;
+  dispatch_days_max?: number;
+  delivery_days_max?: number;
   created_at: string;
   updated_at: string;
 };
+
+type ReviewRow = {
+  id: string;
+  product_id: string;
+  author_name: string;
+  rating: number;
+  title: string;
+  comment: string;
+  review_date: string;
+  is_published: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+type ReviewForm = Omit<ReviewRow, "id" | "created_at" | "updated_at"> & { id?: string };
 
 type ProductForm = Omit<ProductRow, "id" | "created_at" | "updated_at"> & {
   id?: string;
@@ -200,6 +220,11 @@ function newProduct(categorySlug: string): ProductForm {
     description: "",
     highlights: [],
     specs: {},
+    refund_available: false,
+    return_window_days: 7,
+    shipping_fee: 0,
+    dispatch_days_max: 2,
+    delivery_days_max: 7,
     highlights_text: "",
     specs_fields: toSpecsFields(null),
   };
@@ -219,6 +244,11 @@ function editProduct(product: ProductRow): ProductForm {
     is_featured: activeTag === "featured",
     is_bestseller: activeTag === "bestseller",
     is_new_arrival: activeTag === "new_arrival",
+    refund_available: Boolean(product.refund_available ?? false),
+    return_window_days: product.return_window_days ?? 7,
+    shipping_fee: product.shipping_fee ?? 0,
+    dispatch_days_max: product.dispatch_days_max ?? 2,
+    delivery_days_max: product.delivery_days_max ?? 7,
     highlights_text: (Array.isArray(product.highlights) ? product.highlights : []).join("\n"),
     specs_fields: toSpecsFields(product.specs),
   };
@@ -333,6 +363,9 @@ export function AdminConsole() {
   const [offerBusy, setOfferBusy] = useState(false);
   const [offerImageBusy, setOfferImageBusy] = useState(false);
   const [offerImageProgress, setOfferImageProgress] = useState<number | null>(null);
+  const [reviews, setReviews] = useState<ReviewRow[]>([]);
+  const [reviewForm, setReviewForm] = useState<ReviewForm | null>(null);
+  const [reviewBusy, setReviewBusy] = useState(false);
   const [productSearch, setProductSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [stockFilter, setStockFilter] = useState("all");
@@ -350,6 +383,7 @@ export function AdminConsole() {
 
   const formRef = useRef<HTMLFormElement>(null);
   const offerFormRef = useRef<HTMLFormElement>(null);
+  const reviewFormRef = useRef<HTMLFormElement>(null);
 
   const categoryTreeRows = useMemo(() => {
     const sortSiblings = (items: Category[]) => [...items].sort(
@@ -442,10 +476,11 @@ export function AdminConsole() {
       return;
     }
 
-    const [categoryResult, productResult, offerResult] = await Promise.all([
+    const [categoryResult, productResult, offerResult, reviewResult] = await Promise.all([
       supabase.from("categories").select("*").order("sort_order").order("name"),
       supabase.from("products").select("*").order("updated_at", { ascending: false }),
       supabase.from("offers").select("*").order("updated_at", { ascending: false }),
+      supabase.from("product_reviews").select("*").order("review_date", { ascending: false }).order("created_at", { ascending: false }),
     ]);
     if (categoryResult.error || productResult.error) {
       setError(categoryResult.error?.message || productResult.error?.message || "Could not load the catalogue.");
@@ -458,6 +493,11 @@ export function AdminConsole() {
       setOffers([]);
     } else {
       setOffers((offerResult.data ?? []) as OfferRow[]);
+    }
+    if (!reviewResult.error) {
+      setReviews((reviewResult.data ?? []) as ReviewRow[]);
+    } else {
+      setReviews([]);
     }
     setAuthorized(true);
     setLoading(false);
@@ -807,6 +847,11 @@ export function AdminConsole() {
     const specs = fromSpecsFields(specs_fields);
     const payload = {
       ...fields,
+      refund_available: Boolean(fields.refund_available ?? false),
+      return_window_days: Math.max(0, Number(fields.return_window_days ?? 7)),
+      shipping_fee: Math.max(0, Number(fields.shipping_fee ?? 0)),
+      dispatch_days_max: Math.max(0, Number(fields.dispatch_days_max ?? 2)),
+      delivery_days_max: Math.max(1, Number(fields.delivery_days_max ?? 7)),
       video_url: fields.video_url?.trim() ? fields.video_url.trim() : null,
       highlights: highlights_text
         .split("\n")
@@ -1144,6 +1189,81 @@ export function AdminConsole() {
         `/product/${encodeURIComponent(product.slug)}`,
         "/sitemap.xml",
       ]);
+    }
+  };
+
+  const startNewReview = () => {
+    const defaultProductId = form?.id ?? products[0]?.id ?? "";
+    setReviewForm({
+      product_id: defaultProductId,
+      author_name: "",
+      rating: 5,
+      title: "",
+      comment: "",
+      review_date: new Date().toISOString().slice(0, 10),
+      is_published: true,
+    });
+    requestAnimationFrame(() => reviewFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
+  const saveReview = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !reviewForm) return;
+    if (!reviewForm.product_id || !reviewForm.author_name.trim()) {
+      setError("Select a product and enter the reviewer name.");
+      return;
+    }
+    setReviewBusy(true);
+    setError("");
+    const payload = {
+      product_id: reviewForm.product_id,
+      author_name: reviewForm.author_name.trim(),
+      rating: Math.max(1, Math.min(5, Number(reviewForm.rating) || 5)),
+      title: reviewForm.title.trim(),
+      comment: reviewForm.comment.trim(),
+      review_date: reviewForm.review_date || new Date().toISOString().slice(0, 10),
+      is_published: reviewForm.is_published,
+    };
+    const result = reviewForm.id
+      ? await supabase.from("product_reviews").update(payload).eq("id", reviewForm.id)
+      : await supabase.from("product_reviews").insert(payload);
+
+    if (result.error) {
+      setError(result.error.message);
+      setReviewBusy(false);
+      return;
+    }
+    const { data, error: reloadError } = await supabase
+      .from("product_reviews")
+      .select("*")
+      .order("review_date", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (reloadError) {
+      setError(reloadError.message);
+    } else {
+      const reviewedProduct = products.find((p) => p.id === payload.product_id);
+      setReviews((data ?? []) as ReviewRow[]);
+      setReviewForm(null);
+      setMessage("Customer review saved.");
+      if (reviewedProduct) {
+        notifyIndexNow([`/product/${encodeURIComponent(reviewedProduct.slug)}`, "/sitemap.xml"]);
+      }
+    }
+    setReviewBusy(false);
+  };
+
+  const deleteReview = async (review: ReviewRow) => {
+    if (!supabase || !window.confirm(`Delete review by ${review.author_name}?`)) return;
+    const { error: deleteError } = await supabase.from("product_reviews").delete().eq("id", review.id);
+    if (deleteError) setError(deleteError.message);
+    else {
+      const reviewedProduct = products.find((p) => p.id === review.product_id);
+      setReviews((current) => current.filter((item) => item.id !== review.id));
+      if (reviewForm?.id === review.id) setReviewForm(null);
+      setMessage("Customer review deleted.");
+      if (reviewedProduct) {
+        notifyIndexNow([`/product/${encodeURIComponent(reviewedProduct.slug)}`]);
+      }
     }
   };
 
@@ -1757,6 +1877,69 @@ export function AdminConsole() {
               </section>
             </div>
 
+            {/* Per-Product Shipping & Return Policy */}
+            <section className="mt-6 border border-black/10 bg-[#FAF9F6] p-4 sm:p-5">
+              <div className="mb-4">
+                <h4 className="font-semibold">Shipping &amp; Return Policy (Per Product)</h4>
+                <p className="mt-0.5 text-xs text-black/50">
+                  Controls whether refund/return is permitted for this model and sets delivery details for Google Merchant listings.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                  Refund / Return Available
+                  <select
+                    value={form.refund_available ? "yes" : "no"}
+                    onChange={(event) => updateForm("refund_available", event.target.value === "yes")}
+                    className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
+                  >
+                    <option value="no">No — Non-Refundable</option>
+                    <option value="yes">Yes — Refund Available</option>
+                  </select>
+                </label>
+
+                <Field
+                  label="Return Window (Days)"
+                  type="number"
+                  min="0"
+                  value={String(form.return_window_days ?? 7)}
+                  onChange={(value) =>
+                    updateForm("return_window_days", Math.max(0, Number(value) || 0))
+                  }
+                />
+
+                <Field
+                  label="Shipping Fee (INR, 0 = Free)"
+                  type="number"
+                  min="0"
+                  value={String(form.shipping_fee ?? 0)}
+                  onChange={(value) =>
+                    updateForm("shipping_fee", Math.max(0, Number(value) || 0))
+                  }
+                />
+
+                <Field
+                  label="Max Dispatch Days"
+                  type="number"
+                  min="0"
+                  value={String(form.dispatch_days_max ?? 2)}
+                  onChange={(value) =>
+                    updateForm("dispatch_days_max", Math.max(0, Number(value) || 0))
+                  }
+                />
+
+                <Field
+                  label="Max Delivery Days"
+                  type="number"
+                  min="1"
+                  value={String(form.delivery_days_max ?? 7)}
+                  onChange={(value) =>
+                    updateForm("delivery_days_max", Math.max(1, Number(value) || 1))
+                  }
+                />
+              </div>
+            </section>
+
             {/* Visibility + Single-Select Storefront Tag (One at a time) */}
             <div className="mt-6 flex flex-col gap-4 border-t border-black/10 pt-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="text-xs">
@@ -2335,6 +2518,214 @@ export function AdminConsole() {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </section>
+
+        {/* Customer Reviews Management */}
+        <section className="mt-10 border border-black/15 bg-white">
+          <div className="flex flex-col gap-3 border-b border-black/10 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-bold uppercase">
+                Customer Reviews
+              </h2>
+              <p className="mt-1 text-sm text-black/55">
+                Record genuine customer feedback and ratings per RC car (updates Product Snippets ratings &amp; review schema automatically).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={startNewReview}
+              disabled={products.length === 0}
+              className="inline-flex items-center gap-2 bg-[#111111] px-4 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#E52B20] disabled:opacity-40 cursor-pointer"
+            >
+              <Plus className="h-4 w-4" /> Add Review
+            </button>
+          </div>
+
+          {reviewForm && (
+            <form ref={reviewFormRef} onSubmit={saveReview} className="border-b border-black/10 bg-[#FAF9F6] p-4 sm:p-6">
+              <div className="mb-5 flex items-center justify-between gap-3">
+                <h3 className="font-semibold uppercase">
+                  {reviewForm.id ? "Edit review" : "Record customer review"}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setReviewForm(null)}
+                  aria-label="Close review editor"
+                  className="p-2 text-black/50 hover:text-black cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="block text-[10px] uppercase tracking-wider text-black/55 sm:col-span-2">
+                  Product
+                  <select
+                    value={reviewForm.product_id}
+                    onChange={(event) =>
+                      setReviewForm((cur) => cur ? { ...cur, product_id: event.target.value } : cur)
+                    }
+                    className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
+                  >
+                    {products.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <Field
+                  label="Customer Name"
+                  required
+                  placeholder="e.g. Karthik R."
+                  value={reviewForm.author_name}
+                  onChange={(value) =>
+                    setReviewForm((cur) => cur ? { ...cur, author_name: value } : cur)
+                  }
+                />
+
+                <label className="block text-[10px] uppercase tracking-wider text-black/55">
+                  Star Rating
+                  <select
+                    value={String(reviewForm.rating)}
+                    onChange={(event) =>
+                      setReviewForm((cur) =>
+                        cur ? { ...cur, rating: Number(event.target.value) || 5 } : cur
+                      )
+                    }
+                    className="mt-2 w-full border border-black/15 bg-white px-3 py-3 text-sm text-black outline-none focus:border-[#E52B20]"
+                  >
+                    <option value="5">5 Stars</option>
+                    <option value="4">4 Stars</option>
+                    <option value="3">3 Stars</option>
+                    <option value="2">2 Stars</option>
+                    <option value="1">1 Star</option>
+                  </select>
+                </label>
+
+                <Field
+                  label="Review Headline (optional)"
+                  placeholder="e.g. Great torque on rocky trails"
+                  value={reviewForm.title}
+                  onChange={(value) =>
+                    setReviewForm((cur) => cur ? { ...cur, title: value } : cur)
+                  }
+                />
+
+                <Field
+                  label="Review Date"
+                  type="date"
+                  value={reviewForm.review_date}
+                  onChange={(value) =>
+                    setReviewForm((cur) => cur ? { ...cur, review_date: value } : cur)
+                  }
+                />
+
+                <div className="flex items-end pb-2 sm:col-span-2">
+                  <Toggle
+                    label="Published on product page & Google schema"
+                    checked={reviewForm.is_published}
+                    onChange={(value) =>
+                      setReviewForm((cur) => cur ? { ...cur, is_published: value } : cur)
+                    }
+                  />
+                </div>
+              </div>
+
+              <label className="mt-4 block text-[10px] uppercase tracking-wider text-black/55">
+                Review Comment
+                <textarea
+                  rows={3}
+                  placeholder="What did the customer say about build quality, battery run-time, or driving performance?"
+                  value={reviewForm.comment}
+                  onChange={(event) =>
+                    setReviewForm((cur) => cur ? { ...cur, comment: event.target.value } : cur)
+                  }
+                  className="mt-2 w-full border border-black/15 bg-white p-3 text-sm text-black outline-none focus:border-[#E52B20]"
+                />
+              </label>
+
+              <div className="mt-5 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setReviewForm(null)}
+                  className="border border-black/20 px-4 py-3 text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reviewBusy}
+                  className="inline-flex items-center gap-2 bg-[#E52B20] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#111111] disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="h-4 w-4" /> {reviewBusy ? "Saving review…" : "Save Review"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {reviews.length === 0 ? (
+            <p className="p-6 text-sm text-black/50">
+              No reviews recorded yet. Add a verified customer review to display star ratings on the product page and in Google search snippets.
+            </p>
+          ) : (
+            <div className="divide-y divide-black/10">
+              {reviews.map((review) => {
+                const productName =
+                  products.find((p) => p.id === review.product_id)?.name ?? "Unknown product";
+                return (
+                  <div key={review.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 bg-[#111111] px-2 py-0.5 text-[10px] font-semibold text-[#FF8500]">
+                          <Star className="h-3 w-3 fill-current" /> {review.rating}/5
+                        </span>
+                        <h3 className="font-semibold text-sm">{review.author_name}</h3>
+                        <span className="text-xs text-black/55">on {productName}</span>
+                        <span className={`px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${review.is_published ? "bg-green-100 text-green-800" : "bg-black/5 text-black/55"}`}>
+                          {review.is_published ? "Published" : "Hidden"}
+                        </span>
+                      </div>
+                      {(review.title || review.comment) && (
+                        <p className="mt-1.5 text-xs text-black/65 line-clamp-2">
+                          {review.title ? `${review.title} — ` : ""}{review.comment}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewForm({
+                            id: review.id,
+                            product_id: review.product_id,
+                            author_name: review.author_name,
+                            rating: review.rating,
+                            title: review.title,
+                            comment: review.comment,
+                            review_date: review.review_date,
+                            is_published: review.is_published,
+                          });
+                          requestAnimationFrame(() => reviewFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                        }}
+                        className="border border-black/15 px-4 py-2 text-[10px] font-semibold uppercase tracking-wider hover:border-black cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteReview(review)}
+                        aria-label={`Delete review by ${review.author_name}`}
+                        className="border border-red-200 px-3 py-2 text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

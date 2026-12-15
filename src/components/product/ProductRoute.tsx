@@ -4,16 +4,18 @@ import Link from "next/link";
 import { LoaderCircle } from "lucide-react";
 import { useCatalogLoading, useCatalogProducts } from "@/context/CatalogContext";
 import { ProductDetailClient } from "@/components/product/ProductDetailClient";
-import type { Product } from "@/types/catalog";
+import type { Product, ProductReview } from "@/types/catalog";
 
 export function ProductRoute({
   slug,
   initialProduct = null,
   initialRelatedProducts = [],
+  initialReviews = [],
 }: {
   slug: string;
   initialProduct?: Product | null;
   initialRelatedProducts?: Product[];
+  initialReviews?: ProductReview[];
 }) {
   const catalogProducts = useCatalogProducts();
   const loading = useCatalogLoading();
@@ -33,5 +35,11 @@ export function ProductRoute({
     .slice(0, 4);
   const relatedProducts =
     !loading || clientRelated.length > 0 ? clientRelated : initialRelatedProducts;
-  return <ProductDetailClient product={product} relatedProducts={relatedProducts} />;
+  return (
+    <ProductDetailClient
+      product={product}
+      relatedProducts={relatedProducts}
+      initialReviews={initialReviews}
+    />
+  );
 }

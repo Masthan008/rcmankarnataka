@@ -83,6 +83,14 @@ export function Footer() {
                   Shopping Bag
                 </Link>
               </li>
+              <li>
+                <Link
+                  href="/shipping-returns"
+                  className="text-sm text-[#F5F2EC]/80 hover:text-[#FF8500] transition-colors font-[family-name:var(--font-space-grotesk)]"
+                >
+                  Shipping &amp; Returns
+                </Link>
+              </li>
             </ul>
           </div>
 

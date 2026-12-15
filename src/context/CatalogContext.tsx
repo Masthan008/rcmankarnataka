@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { CatalogCategory, Offer, Product } from "@/types/catalog";
+import type { CatalogCategory, Offer, Product, ProductReview } from "@/types/catalog";
 import { PRODUCTS } from "@/data/products";
 import { mapProductRow, type ProductRow } from "@/lib/catalog-shared";
 import { createOptionalClient } from "@/lib/supabase/client";
@@ -10,12 +10,14 @@ const CatalogContext = createContext<Product[]>(PRODUCTS);
 const CatalogLoadingContext = createContext(true);
 const OffersContext = createContext<Offer[]>([]);
 const CategoriesContext = createContext<CatalogCategory[]>([]);
+const ReviewsContext = createContext<ProductReview[]>([]);
 
 export function CatalogProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>(PRODUCTS);
   const [loading, setLoading] = useState(true);
   const [offers, setOffers] = useState<Offer[]>([]);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -91,6 +93,26 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
             sortOrder: Number(row.sort_order ?? 0),
           })));
         }
+
+        const reviewResult = await supabase
+          .from("product_reviews")
+          .select("id, product_id, author_name, rating, title, comment, review_date, is_published")
+          .eq("is_published", true)
+          .order("review_date", { ascending: false });
+        if (active && !reviewResult.error && Array.isArray(reviewResult.data)) {
+          setReviews(
+            reviewResult.data.map((row) => ({
+              id: String(row.id),
+              productId: String(row.product_id),
+              authorName: String(row.author_name),
+              rating: Math.max(1, Math.min(5, Number(row.rating ?? 5))),
+              title: String(row.title ?? ""),
+              comment: String(row.comment ?? ""),
+              reviewDate: String(row.review_date),
+              isPublished: Boolean(row.is_published),
+            }))
+          );
+        }
       } catch {
         // Keep local fallback products if Supabase is unreachable
       } finally {
@@ -107,7 +129,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     <CatalogLoadingContext.Provider value={loading}>
       <CatalogContext.Provider value={products}>
         <CategoriesContext.Provider value={categories}>
-          <OffersContext.Provider value={offers}>{children}</OffersContext.Provider>
+          <ReviewsContext.Provider value={reviews}>
+            <OffersContext.Provider value={offers}>{children}</OffersContext.Provider>
+          </ReviewsContext.Provider>
         </CategoriesContext.Provider>
       </CatalogContext.Provider>
     </CatalogLoadingContext.Provider>
@@ -128,4 +152,8 @@ export function useCatalogOffers() {
 
 export function useCatalogCategories() {
   return useContext(CategoriesContext);
+}
+
+export function useCatalogReviews() {
+  return useContext(ReviewsContext);
 }

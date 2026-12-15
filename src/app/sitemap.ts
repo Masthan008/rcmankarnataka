@@ -48,6 +48,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "monthly",
     priority: 0.6,
   });
+  pushEntry({
+    url: getAbsoluteUrl("/shipping-returns"),
+    changeFrequency: "monthly",
+    priority: 0.5,
+  });
 
   for (const cat of CATEGORIES) {
     pushEntry({

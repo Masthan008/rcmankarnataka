@@ -13,11 +13,14 @@ import {
   Minus,
   Plus,
   ShoppingBag,
+  Star,
+  Truck,
+  RefreshCw,
   ZoomIn,
   Play,
 } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
-import type { Product } from "@/types/catalog";
+import type { Product, ProductReview } from "@/types/catalog";
 import { formatINR } from "@/lib/format";
 import { getProductTagLabel, isProductSoldOut } from "@/lib/catalog-shared";
 import { AnimatedPrice } from "@/components/AnimatedPrice";
@@ -28,11 +31,16 @@ import {
 } from "@/config/whatsapp";
 import { ProductCard } from "@/components/ProductCard";
 import { QuickViewModal } from "@/components/QuickViewModal";
-import { useCatalogProducts } from "@/context/CatalogContext";
+import {
+  useCatalogLoading,
+  useCatalogProducts,
+  useCatalogReviews,
+} from "@/context/CatalogContext";
 
 interface ProductDetailClientProps {
   product: Product;
   relatedProducts: Product[];
+  initialReviews?: ProductReview[];
 }
 
 function ProductVideoParamSync({
@@ -55,11 +63,28 @@ function ProductVideoParamSync({
 export function ProductDetailClient({
   product: initialProduct,
   relatedProducts: initialRelatedProducts,
+  initialReviews = [],
 }: ProductDetailClientProps) {
   const catalogProducts = useCatalogProducts();
+  const catalogLoading = useCatalogLoading();
+  const catalogReviews = useCatalogReviews();
   const product = catalogProducts.find((item) => item.slug === initialProduct.slug) ?? initialProduct;
   const matchingRelated = catalogProducts.filter((item) => item.category === product.category && item.slug !== product.slug).slice(0, 4);
   const relatedProducts = matchingRelated.length ? matchingRelated : initialRelatedProducts;
+  const clientProductReviews = catalogReviews.filter((r) => r.productId === product.id);
+  const productReviews =
+    !catalogLoading || initialReviews.length === 0
+      ? clientProductReviews
+      : initialReviews;
+  const avgRating =
+    productReviews.length > 0
+      ? Number(
+          (
+            productReviews.reduce((sum, item) => sum + item.rating, 0) /
+            productReviews.length
+          ).toFixed(1)
+        )
+      : null;
   const { addItem } = useCart();
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [videoOverride, setVideoOverride] = useState<boolean | null>(null);
@@ -462,6 +487,30 @@ export function ProductDetailClient({
                 Enquire via WhatsApp with your selected model and quantity to confirm
                 actual availability.
               </p>
+
+              <div className="mt-2 pt-4 border-t border-[#111111]/10 flex flex-col gap-2 text-xs text-[#444444]">
+                <div className="flex items-start gap-2">
+                  <Truck className="w-4 h-4 shrink-0 text-[#E52B20] mt-0.5" />
+                  <span>
+                    {(product.shippingFee ?? 0) === 0
+                      ? "Free shipping across India"
+                      : `Shipping: ${formatINR(product.shippingFee ?? 0)}`}
+                    {" · "}Dispatch in 0–{product.dispatchDaysMax ?? 2} days, delivery in 1–{product.deliveryDaysMax ?? 7} days.
+                  </span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <RefreshCw className="w-4 h-4 shrink-0 text-[#E52B20] mt-0.5" />
+                  <span>
+                    {product.refundAvailable
+                      ? `Refund / return available within ${product.returnWindowDays ?? 7} days.`
+                      : "Non-refundable model (final sale)."}
+                    {" "}
+                    <Link href="/shipping-returns" className="underline hover:text-[#E52B20]">
+                      Policy details
+                    </Link>
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -523,6 +572,82 @@ export function ProductDetailClient({
               model before dispatch.
             </p>
           </div>
+        </div>
+
+        {/* Customer Reviews */}
+        <div className="mt-12 bg-white border border-[#111111]/12 p-6 sm:p-10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#111111]/12">
+            <div>
+              <span className="font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-[0.18em] text-[#E52B20] block mb-1.5">
+                Verified Feedback
+              </span>
+              <h2 className="font-[family-name:var(--font-space-grotesk)] text-2xl font-bold uppercase tracking-tight">
+                Customer Reviews
+              </h2>
+            </div>
+            {avgRating !== null && (
+              <div className="inline-flex items-center gap-2.5 bg-[#F5F2EC] border border-[#111111]/12 px-4 py-2">
+                <div className="flex items-center gap-0.5 text-[#FF8500]" aria-label={`${avgRating} out of 5 stars`}>
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star
+                      key={i}
+                      className={`w-4 h-4 ${i < Math.round(avgRating) ? "fill-current" : "text-black/20"}`}
+                    />
+                  ))}
+                </div>
+                <span className="font-[family-name:var(--font-ibm-plex-mono)] text-xs font-semibold text-[#111111]">
+                  {avgRating} / 5 ({productReviews.length} {productReviews.length === 1 ? "review" : "reviews"})
+                </span>
+              </div>
+            )}
+          </div>
+
+          {productReviews.length === 0 ? (
+            <p className="mt-6 text-sm text-[#666666]">
+              No customer reviews recorded for this model yet.
+            </p>
+          ) : (
+            <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-5">
+              {productReviews.map((review) => (
+                <article
+                  key={review.id}
+                  className="border border-[#111111]/12 bg-[#FAF9F6] p-5 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-0.5 text-[#FF8500]" aria-label={`${review.rating} out of 5 stars`}>
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`w-3.5 h-3.5 ${i < review.rating ? "fill-current" : "text-black/20"}`}
+                          />
+                        ))}
+                      </div>
+                      <time
+                        dateTime={review.reviewDate}
+                        className="font-[family-name:var(--font-ibm-plex-mono)] text-[10px] uppercase tracking-wider text-[#777777]"
+                      >
+                        {review.reviewDate}
+                      </time>
+                    </div>
+                    {review.title && (
+                      <h3 className="mt-3 font-[family-name:var(--font-space-grotesk)] text-base font-bold text-[#111111]">
+                        {review.title}
+                      </h3>
+                    )}
+                    {review.comment && (
+                      <p className="mt-2 text-sm text-[#444444] leading-relaxed">
+                        {review.comment}
+                      </p>
+                    )}
+                  </div>
+                  <p className="font-[family-name:var(--font-ibm-plex-mono)] text-[11px] uppercase tracking-wider text-[#111111]/70">
+                    — {review.authorName}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Related Products */}
